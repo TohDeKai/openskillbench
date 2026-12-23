@@ -1,0 +1,17 @@
+# openskillsbench
+
+A locally hosted app for comparing AI agent skills on the same tasks, by accuracy, tokens, cost and time.
+
+This project is at the design stage. There is no working app in this repository yet.
+
+| Path | What it is |
+| --- | --- |
+| [docs/prd-v0.2.md](docs/prd-v0.2.md) | Product requirements, draft v0.2 (working title: SkillBench) |
+| [docs/pilot-plan.md](docs/pilot-plan.md) | Proposed 18-review pilot. Not approved or run yet |
+| [mockup/project/](mockup/project/) | Source of the clickable mockup |
+
+## About the mockup
+
+`Main.dc.html` holds every screen. The other `.dc.html` files open it at a particular state, and `canvas.json` sets the layout. The files are exported from a Claude Design canvas and need its `support.js` runtime, which is not included, so they don't run when opened directly in a browser. The skills, star counts and scores in them are made up.
+
+The two documents are Markdown exports. The architecture diagram in the PRD was flattened to text.
