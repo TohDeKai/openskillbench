@@ -8,232 +8,393 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;display=swap">
 <style>
-body{margin:0;background:#0A1219}
-button:focus-visible,input:focus-visible{outline:3px solid #8CC8FF;outline-offset:2px}
-input::placeholder{color:#AEBDC8;opacity:1}
-input{caret-color:#8CC8FF}
-::selection{background:#8CC8FF;color:#0A1219}
-button{transition:filter 160ms ease-out,background-color 160ms ease-out}
-button:hover:not(:disabled){filter:brightness(1.15)}
-button:active:not(:disabled){filter:brightness(.92)}
+:root{--ground:#E6EFE8;--band:#0B4A3B;--ink:#0C2B22;--muted:#3F5A50;--line:#C6D6CB;--panel:#FFFFFF;--tint:#D3EBDD;--on-band:#D5EBDD;--good:#35B87F;--open:#FFD23F;--open-2:#F2B705;--bad:#F4704F;--focus:#0C2B22;--ease:cubic-bezier(.16,1,.3,1)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ground)}
+.app{min-height:100vh;background:var(--ground);color:var(--ink);font-family:Archivo,Arial,sans-serif;font-size:16px;line-height:1.5;color-scheme:light;overflow-x:clip}
+.app h1,.app h2,.app h3,.app p{margin:0}
+:where(.app) :where(button,input){font:inherit;color:inherit}
+.in{max-width:1408px;margin:0 auto;padding-inline:64px}
+::selection{background:var(--open);color:var(--ink)}
+button:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+h1:focus{outline:none}
+input{caret-color:var(--band)}
+input::placeholder{color:#566E64;opacity:1}
 button:disabled{cursor:not-allowed!important}
-label:hover{box-shadow:inset 0 0 0 999px rgba(255,255,255,.04)}
-.scroll{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.34) transparent}
-.spin{animation:spin 900ms linear infinite}
+.scroll{scrollbar-width:thin;scrollbar-color:var(--band) transparent}
+.big,h1{font-stretch:72%;font-weight:800;letter-spacing:-.01em}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.wrapany{overflow-wrap:anywhere}
+.clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.top,.band{background:var(--band);color:#fff;--focus:#fff}
+.top .in{min-height:76px;display:flex;flex-wrap:wrap;align-items:stretch;justify-content:space-between;gap:0 24px}
+.brand{display:flex;align-items:center;gap:14px;min-height:60px}
+.brand b{font-size:20px;font-stretch:115%;font-weight:700}
+.nav{display:flex;flex-wrap:wrap}
+.nav button{min-height:52px;padding:0 20px;border:0;background:transparent;color:#fff;font-weight:600;cursor:pointer;transition:background-color 160ms ease-out}
+.nav button:hover{background:#14604D}
+.nav button[aria-current=page]{background:var(--ground);color:var(--ink)}
+.nav button:focus-visible{outline-offset:-5px}
+.nav button[aria-current=page]:focus-visible{outline-color:var(--ink)}
+.band h1{font-size:64px;line-height:.95;text-wrap:balance;overflow-wrap:anywhere}
+.band .in{padding-top:32px;padding-bottom:36px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px 48px}
+.band p{color:var(--on-band);font-size:20px;line-height:1.4;max-width:66ch;text-wrap:pretty;margin-top:14px}
+.band .over{padding-bottom:64px}
+.over-up{margin-top:-28px;position:relative}
+.stack{display:flex;flex-direction:column;gap:28px;padding-bottom:48px}
+.gap-top{padding-top:36px}
+
+.btn{min-height:48px;padding:0 22px;border:2px solid var(--ink);border-radius:0;background:transparent;font-weight:650;cursor:pointer;white-space:nowrap;transition:background-color 160ms ease-out,color 160ms ease-out}
+.app .btn:hover:not(:disabled){background:var(--ink);color:#fff}
+.app .btn.go{background:var(--ink);color:#fff}
+.app .btn.go:hover:not(:disabled){background:var(--band)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.app .band .btn,.app .cost .btn{border-color:#fff;color:#fff}
+.app .band .btn:hover:not(:disabled){background:#fff;color:var(--ink)}
+.app .band .btn.go,.app .cost .btn.go{background:#fff;color:var(--ink)}
+.app .band .btn.go:hover:not(:disabled),.app .cost .btn.go:hover:not(:disabled){background:var(--open);border-color:var(--open);color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.field{height:48px;padding:0 16px;border:2px solid var(--ink);border-radius:0;background:#fff;min-width:0}
+.tag{display:inline-block;padding:3px 9px;font-size:14px;font-weight:650;white-space:nowrap;border:1.5px solid currentColor}
+.tag.solid{background:var(--good);border-color:var(--good);color:#05231A}
+.tag.plain{border-color:transparent;padding-right:0;font-weight:500;color:var(--muted)}
+.tag.fill{background:var(--tint);border-color:var(--tint)}
+.panel{background:var(--panel)}
+.icon{flex:none}
+
+.pick{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px 56px;align-items:start}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.col h2{font-size:28px;line-height:1.15;font-stretch:85%;font-weight:750}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.skills{max-height:392px;overflow-x:hidden;overflow-y:auto}
+.skill{display:flex;align-items:center;gap:12px;min-height:49px;padding:0 18px;border-bottom:1px solid var(--line);cursor:pointer;transition:background-color 160ms ease-out}
+.skill:hover{background:#F1F7F3}
+.skill:has(input:checked),.size:has(input:checked){background:var(--tint)}
+.skill:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:-3px}
+.skill input,.size input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--band)}
+.sizes{display:grid;gap:12px}
+.size{display:flex;gap:12px;padding:16px 18px;background:#fff;border:2px solid transparent;cursor:pointer}
+.size:has(input:checked){border-color:var(--ink)}
+.size span,.taskbtn span{display:flex;flex-direction:column}
+.taskbox{position:relative;z-index:6}
+.taskbtn{position:relative;width:100%;min-height:80px;padding:14px 18px;border:2px solid var(--ink);background:#fff;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.taskbtn strong,.menu strong{font-size:18px;font-weight:700}
+.menu{position:absolute;left:0;right:0;top:calc(100% - 2px);background:#fff;border:2px solid var(--ink);box-shadow:0 20px 40px rgba(12,43,34,.24)}
+.app .menu button{width:100%;padding:12px 18px;border:0;background:#fff;text-align:left;cursor:pointer;display:flex;flex-direction:column}
+.menu button[aria-selected=true]{background:var(--tint)}
+.app .menu button:disabled{color:var(--muted)}
+.menu button:focus-visible{outline-offset:-4px}
+.cost{background:var(--band);color:#fff;--focus:#fff;padding:20px 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 40px}
+.cost h2{font-size:16px;font-weight:600}
+.cost .big{font-size:52px;line-height:1}
+.cost .sum{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:28px;align-items:end;flex:1 1 420px;min-width:0}
+.cost .say{color:var(--on-band)}
+.cost .warn{color:var(--open);font-weight:600}
+.cost .set{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+.cost .field{color:var(--ink);border-color:#fff}
+.limit{display:flex;align-items:center;gap:12px;font-weight:600}
+.limit label{white-space:nowrap}
+
+.veil{position:fixed;inset:0;z-index:20;padding:48px;display:flex;align-items:center;justify-content:center}
+.shade{position:absolute;inset:0;background:rgba(5,35,26,.72)}
+.dialog{position:relative;width:100%;max-width:1040px;height:100%;max-height:660px;background:#fff;box-shadow:0 32px 80px rgba(5,35,26,.4);overflow:hidden;display:flex;flex-direction:column}
+.dialog header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 14px 14px 28px;background:var(--band);color:#fff;--focus:#fff}
+.dialog h2{font-size:32px;line-height:1.1}
+.close{width:48px;height:48px;padding:0;border:0;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.close:hover{background:#14604D}
+.split{flex:1 1 0;min-height:0;display:flex}
+.tasks{width:320px;flex:none;overflow-y:auto;background:var(--ground)}
+.tasks button{width:100%;min-height:64px;padding:8px 28px;border:0;background:transparent;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:center}
+.tasks button:hover{background:var(--tint)}
+.tasks button[aria-pressed=true]{background:#fff}
+.tasks button:focus-visible{outline-offset:-4px}
+.brief{flex:1 1 0;min-width:0;overflow-y:auto;padding:26px 32px 32px;display:flex;flex-direction:column;gap:24px}
+.brief h3{font-size:16px;font-weight:700}
+.code{margin-top:8px;overflow-x:auto;background:#F1F7F3;border:1px solid var(--line);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.7}
+.code>div{min-width:max-content;padding:12px 0}
+.code div div{padding:0 16px;white-space:pre}
+.code .add{background:#BFEBD3}.code .del{background:#FFD3C6}
+
+.alert{background:var(--open);padding:22px 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 40px}
+.alert h2{font-size:28px;line-height:1.1;font-stretch:85%;font-weight:750}
+.alert p{max-width:62ch;margin-top:6px;text-wrap:pretty}
+.alert .btns{align-items:center}
+.lane{display:grid;grid-template-columns:24px 128px minmax(0,1fr) 150px 220px;align-items:center;gap:20px;min-height:76px;padding:8px 28px;border-bottom:1px solid var(--line)}
+.lane:last-child,.step:last-child{border-bottom:0}
+.lane .name,.step .name{font-size:18px;font-weight:700}
+.lane .big{font-size:36px;line-height:1;text-align:right;white-space:nowrap}
+.meter{display:block;height:28px;background:var(--ground)}
+.meter span{display:block;height:28px;background:var(--good);transition:width 300ms ease-out}
+.totals{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 40px;padding:18px 28px;border-bottom:3px solid var(--ink);font-size:18px;font-weight:700}
+.step{display:flex;align-items:center;gap:18px;min-height:68px;padding:10px 28px;border-bottom:1px solid var(--line)}
+.step .muted{margin-left:auto}
+.spin,.dot{width:20px;height:20px;flex:none;border:3px solid var(--line);border-radius:50%}
+.spin{border-top-color:var(--band);animation:spin 900ms linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){button{transition:none}.spin{animation:none}}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 24px}
+
+.band.verdict h1{font-size:clamp(44px,6.4vw,88px);line-height:.92}
+.band.verdict .in{align-items:flex-start}
+.verdict .lead{flex:1 1 480px;min-width:0}
+.verdict .lead p{font-size:21px;color:#fff;max-width:74ch}
+.verdict .meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:14px;color:var(--on-band)}
+.against{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 32px;padding:16px 28px;background:#fff;border-bottom:3px solid var(--ink)}
+.against h2{font-size:20px;line-height:1.3;font-weight:700}
+.seg{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.seg button{min-height:44px;padding:0 14px;border:2px solid var(--line);background:#fff;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.seg button:hover{border-color:var(--ink)}
+.app .seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.row{display:grid;grid-template-columns:176px minmax(0,1fr) 128px 248px;min-height:88px;background:#fff}
+.result+.result{margin-top:6px}
+.row .who{padding:0 12px 0 28px;border:0;background:transparent;font-size:22px;font-weight:700;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.row button.who{cursor:pointer}
+.row button.who:hover{background:#F1F7F3}
+.row button.who:focus-visible{outline-offset:-4px}
+.plot{position:relative;display:block;margin:0 12px}
+.zero{position:absolute;left:50%;top:0;bottom:-6px;width:3px;margin-left:-1.5px;background:var(--ink)}
+.span{position:absolute;top:50%;height:28px;margin-top:-14px;background:var(--good)}
+.span.open{background:repeating-linear-gradient(135deg,var(--open-2) 0 8px,#FFE28A 8px 16px)}
+.span.bad{background:var(--bad)}
+.mark{position:absolute;top:50%;width:6px;height:48px;margin:-24px 0 0 -3px;background:var(--ink)}
+.row .big{font-size:52px;line-height:1;align-self:center;text-align:right;padding-right:22px;white-space:nowrap}
+.call{display:flex;flex-direction:column;justify-content:center;padding:8px 22px;background:var(--line);color:#05231A}
+.call.good{background:var(--good)}.call.open{background:var(--open)}.call.bad{background:var(--bad)}
+.call strong{font-size:24px;line-height:1.15;font-stretch:85%;font-weight:750}
+.ticks{background:transparent;min-height:0;height:26px;padding-top:4px}
+.ticks span span{position:absolute;transform:translateX(-50%)}
+.wipe .call{animation:call 620ms var(--ease) both}
+.wipe .span{animation:grow 620ms var(--ease) both}
+.wipe:nth-of-type(2) :is(.call,.span){animation-delay:70ms}.wipe:nth-of-type(3) :is(.call,.span){animation-delay:140ms}.wipe:nth-of-type(n+4) :is(.call,.span){animation-delay:210ms}
+@keyframes call{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes grow{from{clip-path:inset(0 50% 0 50%)}to{clip-path:inset(0)}}
+.detail{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:28px 56px;padding:22px 28px 30px;background:#fff;border-top:1px solid var(--line)}
+.halves{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px}
+.app table{width:100%;border-collapse:separate;border-spacing:0;text-align:left}
+.detail caption,.detail h3{text-align:left;padding-bottom:12px;font-size:18px;line-height:1.4;font-weight:700}
+.detail table{align-self:start}
+.detail .halves table{table-layout:fixed}
+.detail thead th{padding:0 0 8px;font-size:14px;font-weight:600;color:var(--muted)}
+.detail tbody :is(th,td){padding:7px 0;border-top:1px solid var(--line);font-weight:400}
+.detail :is(th,td).r{text-align:right}
+.detail td.own{font-weight:750}
+.detail td.less{background:#FFD3C6;box-shadow:6px 0 0 #FFD3C6}
+.detail td.more{background:#BFEBD3;box-shadow:6px 0 0 #BFEBD3}
+.figs{overflow-x:auto;background:#fff}
+.figs table{min-width:940px}
+.figs thead th{background:var(--ink);color:#fff;padding:4px 20px;vertical-align:bottom;--focus:#fff}
+.figs thead button{min-height:44px;padding:4px 0;border:0;background:transparent;color:#fff;font-size:14px;line-height:1.25;font-weight:600;text-align:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.figs thead button:hover{text-decoration:underline;text-underline-offset:4px}
+.figs tbody :is(th,td){padding:14px 20px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+.figs tbody th{white-space:normal;font-size:18px;font-weight:700}
+.figs :is(th,td):first-child{padding-left:28px}
+.figs .r{text-align:right}
+.figs td.lead{font-size:30px;line-height:1.1;font-stretch:72%;font-weight:800}
+.figs .note{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+
+.saved{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) 140px auto 200px;align-items:center;gap:8px 20px;min-height:92px;padding:14px 28px;background:#fff}
+.saved+.saved{margin-top:6px}
+.saved strong{font-size:22px;line-height:1.2;font-weight:700}
+.saved .btn{padding:0 14px}
+.saved .wide{width:100%}
+.none{border:2px dashed var(--ink);padding:36px 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px 32px}
+.none h2,.sect{font-size:28px;line-height:1.15;font-stretch:85%;font-weight:750}
+.entry{padding:26px 28px 14px;background:#fff}
+.entry header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding-bottom:16px}
+.entry h3{font-size:36px;line-height:1}
+.entry .figs{margin:0 -28px -14px}
+.entry .figs table{min-width:760px}
+.entry .figs thead th{padding:12px 20px;font-size:14px;font-weight:600}
+.entry .figs :is(th,td):first-child{padding-left:28px}
+.faq{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:28px 56px;align-items:start}
+.faq .item{background:#fff}.faq .item+.item{margin-top:6px}
+.faq h3{font:inherit}
+.faq .item button{width:100%;min-height:62px;padding:12px 24px;border:0;background:transparent;font-size:18px;font-weight:700;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.faq .item button:hover{background:#F1F7F3}
+.faq .item button[aria-expanded=true]{background:var(--tint)}
+.faq .item button:focus-visible{outline-offset:-4px}
+.faq .item p{padding:14px 24px 24px;max-width:68ch;text-wrap:pretty}
+
+@media (max-width:1100px){
+.in{padding-inline:32px}
+.lane{grid-template-columns:24px 110px minmax(0,1fr) 130px 150px;gap:14px}
+.row{grid-template-columns:140px minmax(0,1fr) 108px 196px}
+.row .who{padding-left:20px;font-size:20px}.row .big{font-size:42px;padding-right:16px}
+.call{padding:8px 16px}.call strong{font-size:20px}
+.saved{grid-template-columns:minmax(0,1fr) auto auto}
+}
+@media (max-width:820px){
+.in{padding-inline:20px}
+.band h1{font-size:48px}
+.pick,.detail,.halves,.faq{grid-template-columns:minmax(0,1fr)}
+.detail,.halves{row-gap:24px}
+.nav{margin:0 -20px;width:calc(100% + 40px)}
+.nav button{flex:1 1 auto;padding:0 10px}
+.cost .sum{grid-template-columns:minmax(0,1fr);row-gap:6px}
+.cost .set,.cost .btn{width:100%}
+.limit{width:100%;justify-content:space-between}
+.lane{grid-template-columns:24px minmax(0,1fr) auto;row-gap:8px;padding:14px 20px}
+.lane .meter{grid-column:1/-1;grid-row:2}
+.lane .say{grid-column:1/-1;grid-row:3}
+.row{grid-template-columns:minmax(0,1fr) auto}
+.row .who{min-height:60px}
+.row .plot{grid-column:1/-1;grid-row:2;height:60px;margin:0 20px}
+.row .call{grid-column:1/-1;grid-row:3;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 16px;padding:8px 20px}
+.zero{bottom:0}
+.row.ticks{display:block}.row.ticks .plot{height:22px}
+.against,.totals,.alert,.step{padding-left:20px;padding-right:20px}
+.detail{padding:20px}
+.res-pin{position:sticky;left:0;z-index:1;background:#fff;max-width:158px}
+.figs thead .res-pin{background:var(--ink)}
+.figs :is(th,td):first-child{padding-left:20px}
+.veil{padding:0}.dialog{max-height:none}
+.split{flex-direction:column;overflow-y:auto}
+.tasks{width:100%;overflow:visible}.brief{flex:none;width:100%;overflow:visible;padding:22px 20px}
+.tasks button{padding:8px 20px}
+.hide-s{display:none}
+}
+@media (max-width:560px){
+.saved{grid-template-columns:minmax(0,1fr)}
+.saved{padding:18px 20px}.saved .btn{width:100%}
+.res-pin{max-width:124px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </helmet>
-<div style="position: relative; isolation: isolate; overflow: hidden; min-height: 100vh; box-sizing: border-box; background: #0A1219; color: #F1F6F9; color-scheme: dark; font-family: 'Schibsted Grotesk', Arial, sans-serif; font-size: 16px; line-height: 1.5">
-
-
-<header style="max-width: 1360px; box-sizing: border-box; margin: 0 auto; padding: 32px 64px 0">
-<div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); border-radius: 16px; padding: 10px 12px 10px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px">
-<div style="display: flex; align-items: center; gap: 12px"><span style="font-weight: 700; font-size: 18px">openskillsbench</span><span style="font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 8px; white-space: nowrap; color: #F1F6F9; background: rgba(255,255,255,0.14)">Sample data</span><sc-if value="{{elsewhere}}" hint-placeholder-val="{{false}}"><button onClick="{{backToRun}}" style="min-height: 36px; padding: 0 14px; border: 1px solid rgba(140,200,255,0.5); border-radius: 10px; background: rgba(140,200,255,0.14); color: #F1F6F9; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap">{{runPill}}</button></sc-if></div>
-<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px">
-<sc-for list="{{nav}}" as="n" hint-placeholder-count="4">
-<button onClick="{{n.go}}" aria-current="{{n.cur}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; font: inherit; font-weight: 500; cursor: pointer; color: #F1F6F9; background: {{n.bg}}">{{n.label}}</button>
-</sc-for>
+<div class="app">
+<header class="top"><div class="in">
+<div class="brand"><b>openskillsbench</b><span class="tag">Sample data</span><sc-if value="{{elsewhere}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{backToRun}}">{{runPill}}</button></sc-if></div>
+<nav class="nav" aria-label="Main">
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="4"><button onClick="{{n.go}}" aria-current="{{n.cur}}">{{n.label}}</button></sc-for>
 </nav>
-</div>
-</header>
-<main style="max-width: 1360px; box-sizing: border-box; margin: 0 auto; padding: 56px 64px 96px; display: flex; flex-direction: column; gap: 36px">
+</div></header>
+<main>
 <sc-if value="{{isSkills}}" hint-placeholder-val="{{true}}">
-<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">Compare skills</h1>
-<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start">
-<section aria-labelledby="skills-h" style="display: flex; flex-direction: column; gap: 24px">
-<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px"><h2 id="skills-h" style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em">Skills</h2><span style="color: #D0DBE3">{{pickedLine}}</span></div>
-<div style="display: flex; flex-direction: column; gap: 10px">
-<label for="add" style="font-weight: 600; box-shadow: none">GitHub link or folder path</label>
-<div style="display: flex; gap: 12px"><input id="add" type="text" placeholder="github.com/owner/repo" value="{{addText}}" onChange="{{typeAdd}}" onKeyDown="{{addKey}}" aria-invalid="{{addBad}}" aria-describedby="add-error" style="flex: 1 1 0; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid rgba(255,255,255,0.42); border-radius: 12px; background: rgba(5,11,16,0.45); color: #F1F6F9; font: inherit"><button onClick="{{addSkill}}" style="flex: none; min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Add skill</button></div>
-<sc-if value="{{addBad}}" hint-placeholder-val="{{false}}"><div id="add-error" role="alert" style="color: #FFC2B3">{{addError}}</div></sc-if>
+<div class="band"><div class="in"><h1>Compare skills</h1></div></div>
+<div class="in stack gap-top">
+<div class="pick">
+<section class="col" aria-labelledby="skills-h">
+<div class="head"><h2 id="skills-h">Skills</h2><span class="muted">{{pickedLine}}</span></div>
+<div>
+<label for="add" style="display: block; font-weight: 650; margin-bottom: 8px">GitHub link or folder path</label>
+<div style="display: flex; gap: 12px"><input id="add" class="field" type="text" placeholder="github.com/owner/repo" value="{{addText}}" onChange="{{typeAdd}}" onKeyDown="{{addKey}}" aria-invalid="{{addBad}}" aria-describedby="add-error" style="flex: 1 1 0"><button class="btn" onClick="{{addSkill}}">Add skill</button></div>
+<sc-if value="{{addBad}}" hint-placeholder-val="{{false}}"><div id="add-error" role="alert" style="margin-top: 8px; font-weight: 600; color: #A8300F">{{addError}}</div></sc-if>
 </div>
-<div role="group" aria-label="Skills to compare" class="scroll" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); overflow-x: hidden; overflow-y: auto; max-height: 308px">
-<sc-for list="{{open}}" as="s" hint-placeholder-count="8">
-<label style="display: flex; align-items: center; gap: 12px; height: 56px; box-sizing: border-box; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,0.10); cursor: pointer; background: {{s.bg}}">
-<input type="checkbox" checked="{{s.on}}" onChange="{{s.toggle}}" style="width: 20px; height: 20px; margin: 0; flex: none; accent-color: #8CC8FF">
-<span title="{{s.name}}" style="font-weight: 600; width: 84px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{s.name}}</span><sc-if value="{{s.gh}}" hint-placeholder-val="{{true}}"><svg role="img" aria-label="GitHub" width="18" height="18" viewBox="0 0 16 16" fill="#F1F6F9" style="flex: none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg></sc-if><sc-if value="{{s.local}}" hint-placeholder-val="{{false}}"><svg role="img" aria-label="Folder" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F1F6F9" stroke-width="1.8" stroke-linejoin="round" style="flex: none"><path d="M3 6h6l2 3h10v10H3z"></path></svg></sc-if><span title="{{s.src}}" style="color: #D0DBE3; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{s.src}}</span><span style="width: 62px; flex: none; display: flex; align-items: center; gap: 6px"><sc-if value="{{s.stars}}" hint-placeholder-val="{{true}}"><svg role="img" aria-label="Stars" width="15" height="15" viewBox="0 0 24 24" fill="#F2C477" style="flex: none"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"></path></svg><span>{{s.stars}}</span></sc-if></span>
-<span style="width: 92px; flex: none; text-align: right"><span style="display: inline-block; font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 8px; white-space: nowrap; color: {{s.tagInk}}; background: rgba(5,11,16,0.5)">{{s.tag}}</span></span>
-</label>
-</sc-for>
+<div role="group" aria-label="Skills to compare" class="scroll panel skills">
+<sc-for list="{{open}}" as="s" hint-placeholder-count="8"><label class="skill"><input type="checkbox" checked="{{s.on}}" onChange="{{s.toggle}}"><span class="clip" title="{{s.name}}" style="font-weight: 700; width: 84px; flex: none">{{s.name}}</span><sc-if value="{{s.gh}}" hint-placeholder-val="{{true}}"><svg role="img" aria-label="GitHub" class="icon" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg></sc-if><sc-if value="{{s.local}}" hint-placeholder-val="{{false}}"><svg role="img" aria-label="Folder" class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h6l2 3h10v10H3z"></path></svg></sc-if><span class="clip muted" title="{{s.src}}" style="flex: 1 1 0; min-width: 0">{{s.src}}</span><span class="hide-s" style="width: 66px; flex: none"><span style="display: flex; align-items: center; gap: 6px"><sc-if value="{{s.stars}}" hint-placeholder-val="{{true}}"><svg role="img" aria-label="Stars" class="icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"></path></svg><span>{{s.stars}}</span></sc-if></span></span><span style="width: 92px; flex: none; text-align: right"><span class="tag {{s.tagKind}}">{{s.tag}}</span></span></label></sc-for>
 </div>
 </section>
-<section aria-labelledby="task-h" style="display: flex; flex-direction: column; gap: 24px">
-<h2 id="task-h" style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em">Task</h2>
-<div style="position: relative; z-index: 6">
+<section class="col" aria-labelledby="task-h">
+<h2 id="task-h">Task</h2>
+<div class="taskbox">
 <sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}"><div aria-hidden="true" onClick="{{closeMenu}}" style="position: fixed; inset: 0"></div></sc-if>
-<button onClick="{{toggleMenu}}" aria-haspopup="listbox" aria-expanded="{{menuOpen}}" aria-labelledby="task-h task-now" style="position: relative; width: 100%; min-height: 80px; box-sizing: border-box; padding: 18px 28px; border: 1px solid rgba(255,255,255,0.42); border-radius: 16px; background: rgba(5,11,16,0.45); color: #F1F6F9; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px"><span id="task-now" style="display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">Code review</strong><span style="color: #D0DBE3">Find planted bugs without raising false alarms</span></span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D0DBE3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; transform: {{menuTurn}}; transition: transform 180ms ease-out"><path d="M6 9l6 6 6-6"></path></svg></button>
-<sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}"><div role="listbox" aria-labelledby="task-h" style="position: absolute; left: 0; right: 0; top: calc(100% + 8px); box-sizing: border-box; padding: 8px; border: 1px solid rgba(255,255,255,0.22); border-radius: 16px; background: #1A2833; box-shadow: 0 24px 48px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 4px">
-<button role="option" aria-selected="true" onClick="{{closeMenu}}" style="width: 100%; padding: 12px; border: 0; border-radius: 10px; background: rgba(140,200,255,0.18); color: #F1F6F9; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">Code review</strong><span style="color: #D0DBE3">Find planted bugs without raising false alarms</span></button>
-<button role="option" aria-selected="false" disabled="{{yes}}" style="width: 100%; padding: 12px; border: 0; border-radius: 10px; background: transparent; color: #AEBDC8; font: inherit; text-align: left; display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">Frontend</strong><span>Not available yet</span></button>
-</div></sc-if>
+<button class="taskbtn" onClick="{{toggleMenu}}" aria-haspopup="listbox" aria-expanded="{{menuOpen}}" aria-labelledby="task-h task-now"><span id="task-now"><strong>Code review</strong><span class="muted">Find planted bugs without raising false alarms</span></span><svg aria-hidden="true" class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" style="transform: {{menuTurn}}; transition: transform 180ms ease-out"><path d="M6 9l6 6 6-6"></path></svg></button>
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}"><div role="listbox" aria-labelledby="task-h" class="menu"><button role="option" aria-selected="true" onClick="{{closeMenu}}"><strong>Code review</strong><span class="muted">Find planted bugs without raising false alarms</span></button><button role="option" aria-selected="false" disabled="{{yes}}"><strong>Frontend</strong><span>Not available yet</span></button></div></sc-if>
 </div>
-<div style="display: flex; flex-direction: column; gap: 10px">
-<h3 style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">Run size</h3>
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px">
-<sc-for list="{{depths}}" as="d" hint-placeholder-count="2">
-<label style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); border-radius: 16px; border-color: {{d.line}}; background: {{d.bg}}; padding: 18px 20px; display: flex; gap: 12px; cursor: pointer">
-<input type="radio" name="depth" checked="{{d.on}}" onChange="{{d.pick}}" style="width: 20px; height: 20px; margin: 0; flex: none; accent-color: #8CC8FF; margin-top: 2px">
-<span style="display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">{{d.name}}</strong><span style="color: #D0DBE3">{{d.note}}</span><span style="color: #D0DBE3">{{d.gives}}</span></span>
-</label>
-</sc-for>
+<div>
+<h3 style="font-size: 16px; font-weight: 650; margin-bottom: 8px">Run size</h3>
+<div class="sizes">
+<sc-for list="{{depths}}" as="d" hint-placeholder-count="2"><label class="size"><input type="radio" name="depth" checked="{{d.on}}" onChange="{{d.pick}}" style="margin-top: 3px"><span><strong style="font-size: 18px; font-weight: 700">{{d.name}}</strong><span>{{d.note}}</span><span>{{d.gives}}</span></span></label></sc-for>
 </div>
 </div>
-<div><button onClick="{{openModal}}" aria-haspopup="dialog" style="min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Preview tasks</button></div>
+<div><button class="btn" onClick="{{openModal}}" aria-haspopup="dialog">Preview tasks</button></div>
 </section>
 </div>
-<section aria-labelledby="cost-h" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); padding: 24px 28px; display: flex; align-items: center; justify-content: space-between; gap: 32px">
-<div style="min-width: 0; display: flex; flex-direction: column; gap: 2px">
-<h2 id="cost-h" style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">Estimated cost</h2>
-<div style="font-weight: 700; font-size: 30px; line-height: 1.25; letter-spacing: -0.01em">{{cost}}</div>
-<div style="color: #D0DBE3">{{runLineup}}</div><sc-if value="{{costNote}}" hint-placeholder-val="{{false}}"><div role="status" style="color: #F7D79E">{{costNote}}</div></sc-if>
-</div>
-<div style="flex: none; display: flex; align-items: center; gap: 24px">
-<div style="display: flex; align-items: center; gap: 12px"><label for="cap" style="font-weight: 600; box-shadow: none; white-space: nowrap">Spending limit ($)</label><input id="cap" type="number" min="1" value="{{cap}}" onChange="{{typeCap}}" style="width: 120px; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid rgba(255,255,255,0.42); border-radius: 12px; background: rgba(5,11,16,0.45); color: #F1F6F9; font: inherit"></div>
-<sc-if value="{{idle}}" hint-placeholder-val="{{true}}"><button onClick="{{toRun}}" disabled="{{none}}" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; opacity: {{goOp}}">Start run</button></sc-if><sc-if value="{{busy}}" hint-placeholder-val="{{false}}"><button onClick="{{backToRun}}" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">View current run</button></sc-if>
-</div>
+<section aria-labelledby="cost-h" class="cost">
+<div class="sum"><div><h2 id="cost-h">Estimated cost</h2><div class="big">{{cost}}</div></div><div><div class="say">{{runLineup}}</div><sc-if value="{{costNote}}" hint-placeholder-val="{{false}}"><div role="status" class="warn">{{costNote}}</div></sc-if></div></div>
+<div class="set"><div class="limit"><label for="cap">Spending limit ($)</label><input id="cap" class="field" type="number" min="1" value="{{cap}}" onChange="{{typeCap}}" style="width: 120px"></div>
+<sc-if value="{{idle}}" hint-placeholder-val="{{true}}"><button class="btn go" onClick="{{toRun}}" disabled="{{none}}" style="opacity: {{goOp}}">Start run</button></sc-if><sc-if value="{{busy}}" hint-placeholder-val="{{false}}"><button class="btn go" onClick="{{backToRun}}">View current run</button></sc-if></div>
 </section>
-<sc-if value="{{modalOpen}}" hint-placeholder-val="{{false}}"><div style="position: fixed; inset: 0; z-index: 20; box-sizing: border-box; padding: 48px; display: flex; align-items: center; justify-content: center">
-<div aria-hidden="true" onClick="{{closeModal}}" style="position: absolute; inset: 0; background: rgba(5,11,16,0.76)"></div>
-<div role="dialog" aria-modal="true" onKeyDown="{{trap}}" aria-labelledby="modal-h" style="position: relative; width: 100%; max-width: 1000px; height: 100%; max-height: 640px; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.2); border-radius: 24px; background: #15212B; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 32px 80px rgba(0,0,0,0.6); overflow: hidden; display: flex; flex-direction: column;">
-<div style="flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 20px 20px 32px; border-bottom: 1px solid rgba(255,255,255,0.10)"><h2 id="modal-h" style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em">{{modalTitle}}</h2><button onClick="{{closeModal}}" aria-label="Close" style="width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: #F1F6F9; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
-<div style="flex: 1 1 0; min-height: 0; display: flex">
-<div class="scroll" style="width: 320px; flex: none; box-sizing: border-box; overflow-y: auto; padding: 20px; border-right: 1px solid rgba(255,255,255,0.10); display: flex; flex-direction: column; gap: 4px">
-<sc-for list="{{tasks}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="flex: none; min-height: 60px; padding: 8px 12px; border: 0; border-radius: 12px; background: {{t.bg}}; color: #F1F6F9; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 1px"><span style="font-weight: 600">{{t.name}}</span><span style="color: #D0DBE3; font-size: 14px">{{t.kind}}</span></button></sc-for>
-<sc-if value="{{isFull}}" hint-placeholder-val="{{true}}"><div style="padding: 12px; color: #D0DBE3; font-size: 14px">The other 15 are not written yet</div></sc-if>
 </div>
-<div class="scroll" style="flex: 1 1 0; min-width: 0; box-sizing: border-box; overflow-y: auto; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 24px">
-<div style="display: flex; flex-direction: column; gap: 4px"><h3 style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">Prompt</h3><div style="color: #D0DBE3">Review this change and list any bugs, with the file and line.</div></div>
-<div style="display: flex; flex-direction: column; gap: 8px"><h3 style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">{{task.file}}</h3><div style="border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; overflow-x: auto; background: rgba(5,11,16,0.55); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6"><div style="min-width: max-content; padding: 12px 0"><sc-for list="{{task.lines}}" as="l" hint-placeholder-count="5"><div style="padding: 0 16px; white-space: pre; background: {{l.bg}}">{{l.text}}</div></sc-for></div></div></div>
-<div style="display: flex; flex-direction: column; gap: 4px"><h3 style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">Correct answer</h3><div style="color: #D0DBE3">{{task.answer}}</div></div>
+<sc-if value="{{modalOpen}}" hint-placeholder-val="{{false}}"><div class="veil"><div aria-hidden="true" class="shade" onClick="{{closeModal}}"></div>
+<div role="dialog" aria-modal="true" onKeyDown="{{trap}}" aria-labelledby="modal-h" class="dialog">
+<header><h2 id="modal-h" class="big">{{modalTitle}}</h2><button class="close" onClick="{{closeModal}}" aria-label="Close"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<div class="split">
+<div class="scroll tasks">
+<sc-for list="{{tasks}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" aria-pressed="{{t.on}}"><span style="font-weight: 700">{{t.name}}</span><span class="muted small">{{t.kind}}</span></button></sc-for>
+<sc-if value="{{isFull}}" hint-placeholder-val="{{true}}"><div class="muted small" style="padding: 14px 28px">The other 15 are not written yet</div></sc-if>
+</div>
+<div class="scroll brief">
+<div><h3>Prompt</h3><div>Review this change and list any bugs, with the file and line.</div></div>
+<div><h3>{{task.file}}</h3><div class="code"><div><sc-for list="{{task.lines}}" as="l" hint-placeholder-count="5"><div class="{{l.kind}}">{{l.text}}</div></sc-for></div></div></div>
+<div><h3>Correct answer</h3><div>{{task.answer}}</div></div>
 </div>
 </div>
-</div>
-</div></sc-if>
+</div></div></sc-if>
 </sc-if>
 
 <sc-if value="{{isRun}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">{{run.title}}</h1>
-<div role="status" style="color: #D0DBE3; max-width: 68ch">{{run.note}}</div>
+<div class="band"><div class="in over"><div><h1>{{run.title}}</h1><p role="status">{{run.note}}</p></div></div></div>
+<div class="in stack over-up">
+<sc-if value="{{run.alert}}" hint-placeholder-val="{{false}}"><section role="alert" class="alert"><div><h2>{{run.alert}}</h2><p>{{run.why}}</p></div>
+<div class="btns"><sc-if value="{{run.askLimit}}" hint-placeholder-val="{{false}}"><div class="limit"><label for="cap2">New limit ($)</label><input id="cap2" class="field" type="number" min="1" value="{{run.newCap}}" onChange="{{typeNewCap}}" style="width: 120px"></div></sc-if><sc-if value="{{run.second}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{run.goSecond}}">{{run.second}}</button></sc-if><sc-if value="{{run.fix}}" hint-placeholder-val="{{false}}"><button class="btn go" onClick="{{run.goFix}}" disabled="{{run.fixOff}}" style="opacity: {{run.fixOp}}">{{run.fix}}</button></sc-if></div></section></sc-if>
+<sc-if value="{{run.prep}}" hint-placeholder-val="{{false}}"><section aria-label="Preparation" class="panel"><sc-for list="{{run.steps}}" as="p" hint-placeholder-count="4"><div class="step"><sc-if value="{{p.ok}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B4A3B" stroke-width="3.4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{p.now}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" class="spin"></span></sc-if><sc-if value="{{p.wait}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" class="dot"></span></sc-if><sc-if value="{{p.bad}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A8300F" stroke-width="2.6" stroke-linecap="square"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v6M12 16.8v.2"></path></svg></sc-if><span class="name">{{p.name}}</span><span class="muted">{{p.text}}</span></div></sc-for></section></sc-if>
+<sc-if value="{{run.bars}}" hint-placeholder-val="{{true}}"><section aria-label="Progress" class="panel"><div class="totals"><span>{{run.total}}</span><span>{{run.spent}}</span><span>{{run.left}}</span></div>
+<sc-for list="{{run.rows}}" as="r" hint-placeholder-count="4"><div class="lane"><span style="display: flex"><sc-if value="{{r.ok}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B4A3B" stroke-width="3.4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{r.now}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" class="spin"></span></sc-if><sc-if value="{{r.wait}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" class="dot"></span></sc-if><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A8300F" stroke-width="2.6" stroke-linecap="square"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v6M12 16.8v.2"></path></svg></sc-if></span><span class="name clip" title="{{r.name}}">{{r.name}}</span><span role="progressbar" aria-label="{{r.name}}" aria-valuenow="{{r.pct}}" class="meter"><span style="width: {{r.w}}"></span></span><span class="big">{{r.count}}</span><span class="say muted clip">{{r.text}}</span></div></sc-for></section></sc-if>
+<div class="foot">
+<div class="btns"><sc-if value="{{run.canStop}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{stopRun}}">Stop run</button></sc-if><sc-if value="{{run.canBack}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{toSkills}}">Back to skills and task</button></sc-if></div>
+<div class="btns"><sc-if value="{{run.canPartial}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{toPartial}}">Results so far</button></sc-if><sc-if value="{{run.canResume}}" hint-placeholder-val="{{false}}"><button class="btn go" onClick="{{resume}}">Resume run</button></sc-if><sc-if value="{{run.canView}}" hint-placeholder-val="{{false}}"><button class="btn go" onClick="{{toResults}}">View results</button></sc-if></div>
 </div>
-<sc-if value="{{run.alert}}" hint-placeholder-val="{{false}}"><section role="alert" style="border: 1px solid rgba(242,196,119,0.55); border-radius: 20px; background: rgba(242,196,119,0.10); padding: 24px 28px; display: flex; align-items: center; justify-content: space-between; gap: 24px 40px">
-<div style="display: flex; flex-direction: column; gap: 4px; max-width: 60ch"><h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600">{{run.alert}}</h2><p style="margin: 0; color: #E2EAEF; text-wrap: pretty">{{run.why}}</p></div>
-<div style="flex: none; display: flex; align-items: center; gap: 12px">
-<sc-if value="{{run.askLimit}}" hint-placeholder-val="{{false}}"><label for="cap2" style="font-weight: 600; box-shadow: none; white-space: nowrap">New limit ($)</label><input id="cap2" type="number" min="1" value="{{run.newCap}}" onChange="{{typeCap}}" style="width: 110px; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid rgba(255,255,255,0.42); border-radius: 12px; background: rgba(5,11,16,0.45); color: #F1F6F9; font: inherit"></sc-if>
-<sc-if value="{{run.second}}" hint-placeholder-val="{{false}}"><button onClick="{{run.goSecond}}" style="min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">{{run.second}}</button></sc-if>
-<sc-if value="{{run.fix}}" hint-placeholder-val="{{false}}"><button onClick="{{run.goFix}}" disabled="{{run.fixOff}}" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; opacity: {{run.fixOp}}">{{run.fix}}</button></sc-if>
-</div>
-</section></sc-if>
-<sc-if value="{{run.prep}}" hint-placeholder-val="{{false}}"><section aria-label="Preparation" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); overflow: hidden">
-<sc-for list="{{run.steps}}" as="p" hint-placeholder-count="4">
-<div style="display: flex; align-items: center; gap: 16px; min-height: 64px; box-sizing: border-box; padding: 10px 28px; border-bottom: 1px solid rgba(255,255,255,0.10)"><sc-if value="{{p.ok}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8FE3C0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{p.now}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" class="spin" style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border: 2px solid rgba(140,200,255,0.3); border-top-color: #8CC8FF; border-radius: 50%"></span></sc-if><sc-if value="{{p.wait}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border: 2px solid rgba(255,255,255,0.3); border-radius: 50%"></span></sc-if><sc-if value="{{p.bad}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC2B3" stroke-width="2" stroke-linecap="round" style="flex: none"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v6M12 16.8v.2"></path></svg></sc-if><span style="font-weight: 600">{{p.name}}</span><span style="margin-left: auto; color: #D0DBE3">{{p.text}}</span></div>
-</sc-for>
-</section></sc-if>
-<sc-if value="{{run.bars}}" hint-placeholder-val="{{true}}"><section aria-label="Progress" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); overflow: hidden">
-<div style="display: flex; gap: 20px; padding: 20px 28px; border-bottom: 1px solid rgba(255,255,255,0.10); font-weight: 600"><span style="width: 160px; flex: none; white-space: nowrap">{{run.total}}</span><span style="flex: 1 1 0">{{run.spent}}</span><span style="width: 244px; flex: none">{{run.left}}</span></div>
-<sc-for list="{{run.rows}}" as="r" hint-placeholder-count="4">
-<div style="display: flex; align-items: center; gap: 20px; min-height: 64px; box-sizing: border-box; padding: 10px 28px; border-bottom: 1px solid rgba(255,255,255,0.10)">
-<sc-if value="{{r.ok}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8FE3C0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{r.now}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" class="spin" style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border: 2px solid rgba(140,200,255,0.3); border-top-color: #8CC8FF; border-radius: 50%"></span></sc-if><sc-if value="{{r.wait}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border: 2px solid rgba(255,255,255,0.3); border-radius: 50%"></span></sc-if><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFC2B3" stroke-width="2" stroke-linecap="round" style="flex: none"><circle cx="12" cy="12" r="10"></circle><path d="M12 7v6M12 16.8v.2"></path></svg></sc-if>
-<span title="{{r.name}}" style="font-weight: 600; width: 120px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{r.name}}</span>
-<span role="progressbar" aria-label="{{r.name}}" aria-valuenow="{{r.pct}}" style="flex: 1 1 0; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.14); overflow: hidden"><span style="display: block; height: 8px; border-radius: 4px; background: #8CC8FF; width: {{r.w}}; transition: width 300ms ease-out"></span></span>
-<span style="width: 90px; flex: none; text-align: right">{{r.count}}</span>
-<span style="width: 244px; flex: none; color: #D0DBE3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{r.text}}</span>
-</div>
-</sc-for>
-</section></sc-if>
-<div style="display: flex; align-items: center; justify-content: space-between; gap: 24px">
-<div style="display: flex; gap: 12px"><sc-if value="{{run.canStop}}" hint-placeholder-val="{{false}}"><button onClick="{{stopRun}}" style="min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Stop run</button></sc-if><sc-if value="{{run.canBack}}" hint-placeholder-val="{{false}}"><button onClick="{{toSkills}}" style="min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Back to skills and task</button></sc-if></div>
-<div style="display: flex; gap: 12px"><sc-if value="{{run.canPartial}}" hint-placeholder-val="{{false}}"><button onClick="{{toPartial}}" style="min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Results so far</button></sc-if><sc-if value="{{run.canResume}}" hint-placeholder-val="{{false}}"><button onClick="{{resume}}" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Resume run</button></sc-if><sc-if value="{{run.canView}}" hint-placeholder-val="{{false}}"><button onClick="{{toResults}}" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">View results</button></sc-if></div>
 </div>
 </sc-if>
 
 <sc-if value="{{isResults}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
-<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">Code review results</h1>
-<sc-if value="{{partial}}" hint-placeholder-val="{{false}}"><button onClick="{{fromPartial}}" style="min-height: 48px; padding: 0 22px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">{{partialBack}}</button></sc-if><sc-if value="{{unsaved}}" hint-placeholder-val="{{true}}"><button onClick="{{save}}" style="min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer">Save to My results</button></sc-if>
-<sc-if value="{{saved}}" hint-placeholder-val="{{false}}"><div style="display: flex; align-items: center; gap: 14px"><span style="font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 8px; white-space: nowrap; color: #F7D79E; background: rgba(5,11,16,0.5)">Self-saved</span><button onClick="{{toMine}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer">My results</button></div></sc-if>
-</div>
-<div style="display: flex; flex-direction: column; gap: 4px; margin-top: -16px">
-<p style="margin: 0; font-size: 20px; line-height: 1.4; max-width: 68ch; text-wrap: pretty">{{subline}}</p>
-<div style="color: #D0DBE3">{{runLine}}</div>
-</div>
-<section style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); padding: 28px; display: flex; flex-direction: column; gap: 24px">
-<h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600">Accuracy by tokens per review</h2>
-<div role="img" aria-label="Accuracy and tokens per review for each skill. The table below has the same figures." style="position: relative; height: 290px; margin: 0 72px 0 46px">
-<sc-for list="{{yTicks}}" as="t" hint-placeholder-count="4"><div style="position: absolute; left: 0; right: 0; bottom: {{t.pos}}; border-top: 1px solid rgba(255,255,255,0.12)"><span style="position: absolute; left: -46px; top: -11px; font-size: 14px; color: #D0DBE3">{{t.label}}</span></div></sc-for>
-<svg aria-hidden="true" width="100%" height="100%" style="position: absolute; inset: 0; overflow: visible"><sc-for list="{{gains}}" as="g" hint-placeholder-count="3"><line x1="{{g.x1}}" y1="{{g.y1}}" x2="{{g.x2}}" y2="{{g.y2}}" stroke="#8CC8FF" stroke-width="2" stroke-opacity="{{g.op}}"></line></sc-for></svg>
-<sc-for list="{{rows}}" as="p" hint-placeholder-count="4"><div style="position: absolute; left: {{p.x}}; bottom: {{p.y}}; width: 0; height: 0; white-space: nowrap; font-weight: 600; font-size: 15px"><span style="position: absolute; left: -8px; top: -8px; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 2px solid {{p.ink}}; background: {{p.fill}}"></span><span style="position: absolute; left: 6px; top: 10px; line-height: 1.2">{{p.name}}</span></div></sc-for>
-</div>
-<div style="position: relative; height: 20px; margin: -6px 72px 0 46px; font-size: 14px; color: #D0DBE3">
-<sc-for list="{{xTicks}}" as="t" hint-placeholder-count="5"><span class="{{t.cls}}" style="position: absolute; left: {{t.pos}}; transform: translateX(-50%)">{{t.label}}</span></sc-for>
-</div>
+<div class="band verdict"><div class="in over">
+<div class="lead"><h1 tabindex="-1">{{res.title}}</h1><p>{{res.sub}}</p><div class="meta"><span>{{res.meta}}</span><sc-if value="{{res.tag}}" hint-placeholder-val="{{true}}"><span class="tag">{{res.tag}}</span></sc-if></div></div>
+<div class="btns"><sc-if value="{{partial}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{fromPartial}}">{{partialBack}}</button><button class="btn go" onClick="{{res.resume}}">Resume run</button></sc-if><sc-if value="{{res.whole}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{res.save}}">Export report</button></sc-if><sc-if value="{{res.quick}}" hint-placeholder-val="{{false}}"><button class="btn go" onClick="{{res.goFull}}">Set up full run</button></sc-if></div>
+</div></div>
+<div class="in stack over-up">
+<sc-if value="{{res.unused}}" hint-placeholder-val="{{false}}"><div class="alert">{{res.unused}}</div></sc-if>
+<section aria-labelledby="gap-h">
+<div class="against"><h2 id="gap-h">{{res.chartTitle}}</h2><sc-if value="{{res.canSwitch}}" hint-placeholder-val="{{true}}"><div role="group" aria-labelledby="against-l" class="seg"><span id="against-l" class="muted" style="margin-right: 6px">Compare against</span><sc-for list="{{res.bases}}" as="b" hint-placeholder-count="4"><button onClick="{{b.pick}}" aria-pressed="{{b.on}}">{{b.name}}</button></sc-for></div></sc-if></div>
+<sc-for list="{{res.rows}}" as="r" hint-placeholder-count="3"><div class="result wipe"><div class="row"><sc-if value="{{r.can}}" hint-placeholder-val="{{true}}"><button class="who" onClick="{{r.toggle}}" aria-expanded="{{r.open}}"><span>{{r.name}}</span><svg aria-hidden="true" class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" style="transform: {{r.turn}}; transition: transform 180ms ease-out"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if><sc-if value="{{r.fixed}}" hint-placeholder-val="{{false}}"><span class="who">{{r.name}}</span></sc-if><span class="plot" aria-hidden="true"><span class="zero"></span><sc-if value="{{r.bar}}" hint-placeholder-val="{{true}}"><span class="span {{r.kind}}" style="left: {{r.from}}; width: {{r.wide}}"></span></sc-if><span class="mark" style="left: {{r.at}}"></span></span><span class="big">{{r.num}}</span><span class="call {{r.kind}}"><strong>{{r.word}}</strong><span>{{r.range}}</span></span></div><sc-if value="{{r.open}}" hint-placeholder-val="{{false}}"><div class="detail">
+<table><caption>How it reviewed</caption><thead><tr><th scope="col">Measure</th><th scope="col" class="r">{{r.name}}</th><th scope="col" class="r" style="padding-left: 16px">No skill</th></tr></thead><tbody><sc-for list="{{r.facts}}" as="f" hint-placeholder-count="5"><tr><th scope="row">{{f.name}}</th><td class="r own">{{f.a}}</td><td class="r muted">{{f.b}}</td></tr></sc-for></tbody></table>
+<div style="min-width: 0"><h3>{{res.taskHead}}</h3><div class="halves"><sc-for list="{{r.halves}}" as="h" hint-placeholder-count="2"><table><thead><tr><th scope="col">Task</th><th scope="col" class="r" style="width: 48px">Skill</th><th scope="col" class="r" style="width: 76px; white-space: nowrap">No skill</th></tr></thead><tbody><sc-for list="{{h.tasks}}" as="t" hint-placeholder-count="10"><tr><th scope="row">{{t.name}}</th><td class="r own {{t.kind}}">{{t.a}}</td><td class="r muted">{{t.b}}</td></tr></sc-for></tbody></table></sc-for></div></div>
+</div></sc-if></div></sc-for>
+<div class="row ticks small muted" aria-hidden="true"><span class="hide-s"></span><span class="plot"><sc-for list="{{res.ticks}}" as="t" hint-placeholder-count="5"><span style="left: {{t.pos}}">{{t.label}}</span></sc-for></span></div>
+<p role="status" class="muted" style="max-width: 80ch; padding-top: 8px; text-wrap: pretty">{{res.caption}}</p>
 </section>
-<div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); overflow-x: auto">
-<table style="width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; text-align: left">
-<thead><tr><th scope="col" style="width: 13%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">Skill</th><th scope="col" style="width: 12%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">Accuracy</th><th scope="col" style="width: 27%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">Against no skill</th><th scope="col" style="width: 14%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">False alarms per review</th><th scope="col" style="width: 12%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">Tokens per review</th><th scope="col" style="width: 11%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">Cost per review</th><th scope="col" style="width: 11%; padding: 18px 28px; font-weight: 600; font-size: 14px; vertical-align: bottom; color: #D0DBE3; border-bottom: 1px solid rgba(255,255,255,0.10)">Time per review</th></tr></thead>
-<tbody>
-<sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
-<tr><th scope="row" style="padding: 18px 28px; font-weight: 600; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10)">{{r.name}}</th><td style="padding: 18px 28px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10); font-weight: 600">{{r.passT}}</td><td style="padding: 18px 28px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10)">{{r.vs}}</td><td style="padding: 18px 28px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10)">{{r.faT}}</td><td style="padding: 18px 28px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10)">{{r.tokT}}</td><td style="padding: 18px 28px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10)">{{r.costT}}</td><td style="padding: 18px 28px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.10)">{{r.minT}}</td></tr>
-</sc-for>
-</tbody>
-</table>
+<div class="scroll figs" role="region" aria-label="All figures" tabindex="0"><table>
+<thead><tr><sc-for list="{{res.cols}}" as="c" hint-placeholder-count="7"><th scope="col" class="{{c.cls}}" aria-sort="{{c.sort}}"><button onClick="{{c.pick}}"><span>{{c.name}}</span><sc-if value="{{c.on}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" style="transform: {{c.turn}}"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></sc-if></button></th></sc-for></tr></thead>
+<tbody><sc-for list="{{res.table}}" as="r" hint-placeholder-count="4"><tr><th scope="row" class="res-pin"><span class="wrapany" style="display: block">{{r.name}}</span><span class="note">{{r.from}}</span></th><sc-for list="{{r.cells}}" as="c" hint-placeholder-count="6"><td class="r {{c.kind}}">{{c.text}}<sc-if value="{{c.note}}" hint-placeholder-val="{{false}}"><span class="note">{{c.note}}</span></sc-if></td></sc-for></tr></sc-for></tbody>
+</table></div>
 </div>
 </sc-if>
 
 <sc-if value="{{isMine}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-direction: column; gap: 8px">
-<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">My results</h1>
-<div style="color: #D0DBE3">Stored on this computer</div>
+<div class="band"><div class="in over"><div><h1>My results</h1><p>Stored on this computer</p></div></div></div>
+<div class="in stack over-up">
+<sc-if value="{{hasMine}}" hint-placeholder-val="{{true}}"><div><sc-for list="{{mine}}" as="m" hint-placeholder-count="2"><div class="saved"><strong>{{m.title}}</strong><span class="muted">{{m.meta}}</span><span><span class="tag {{m.kind}}">{{m.tag}}</span></span><button class="btn" onClick="{{m.open}}">Open results</button><span><sc-if value="{{m.can}}" hint-placeholder-val="{{true}}"><button class="btn wide" onClick="{{m.send}}">Request verification</button></sc-if><sc-if value="{{m.quick}}" hint-placeholder-val="{{false}}"><button class="btn wide" onClick="{{m.full}}">Set up full run</button></sc-if><sc-if value="{{m.halted}}" hint-placeholder-val="{{false}}"><button class="btn wide" onClick="{{m.resume}}">Resume run</button></sc-if></span></div></sc-for></div></sc-if>
+<sc-if value="{{noMine}}" hint-placeholder-val="{{false}}"><div class="none" style="background: var(--ground)"><div><h2>No saved results</h2><p style="margin-top: 6px; max-width: 60ch">Results you save and runs you stop part way are listed here.</p></div><button class="btn go" onClick="{{toSkills}}">Compare skills</button></div></sc-if>
 </div>
-<sc-if value="{{hasMine}}" hint-placeholder-val="{{true}}"><div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); overflow: hidden">
-<sc-for list="{{mine}}" as="m" hint-placeholder-count="2">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 60px; box-sizing: border-box; padding: 14px 28px; min-height: 84px; border-bottom: 1px solid rgba(255,255,255,0.10)">
-<strong style="flex: 1 1 180px; font-weight: 600">{{m.title}}</strong>
-<span style="flex: 2 1 260px; color: #D0DBE3">{{m.meta}}</span>
-<span style="width: 130px"><span style="font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 8px; white-space: nowrap; color: {{m.ink}}; background: {{m.bg}}">{{m.tag}}</span></span>
-<button onClick="{{m.open}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px">Open results</button>
-<span style="width: 188px; text-align: right"><sc-if value="{{m.can}}" hint-placeholder-val="{{true}}"><button onClick="{{m.send}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; padding: 0; width: 188px">Request verification</button></sc-if><sc-if value="{{m.quick}}" hint-placeholder-val="{{false}}"><button onClick="{{m.full}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; padding: 0; width: 188px">Set up full run</button></sc-if><sc-if value="{{m.halted}}" hint-placeholder-val="{{false}}"><button onClick="{{m.resume}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; padding: 0; width: 188px">Resume run</button></sc-if></span>
-</div>
-</sc-for>
-</div></sc-if>
-<sc-if value="{{noMine}}" hint-placeholder-val="{{false}}"><div style="border: 1px dashed rgba(255,255,255,0.3); border-radius: 20px; padding: 40px 28px; display: flex; align-items: center; justify-content: space-between; gap: 32px"><div style="display: flex; flex-direction: column; gap: 4px"><h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600">No saved results</h2><p style="margin: 0; color: #D0DBE3; max-width: 60ch">Results you save and runs you stop part way are listed here.</p></div><button onClick="{{toSkills}}" style="min-height: 48px; padding: 0 28px; border: 0; border-radius: 12px; background: #EAF4F8; color: #0A1219; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap">Compare skills</button></div></sc-if>
 </sc-if>
 
 <sc-if value="{{isGallery}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
-<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">Verified results</h1>
-<button onClick="{{toSkills}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer">Compare skills</button>
-</div>
-<p style="margin: -16px 0 0; color: #D0DBE3; max-width: 68ch; text-wrap: pretty">The maintainers ran each of these again with the same skill version, tasks and model, and the two runs agreed.</p>
-<section style="display: flex; flex-direction: column; gap: 18px">
-<h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600">Code review on Opus 5.6</h2>
-<article style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); padding: 32px; display: flex; flex-direction: column; gap: 28px">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px"><h3 style="margin: 0; font-size: 22px; font-weight: 700">Skill E</h3><svg role="img" aria-label="GitHub" width="18" height="18" viewBox="0 0 16 16" fill="#F1F6F9" style="flex: none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg><span style="color: #D0DBE3">example/skill-e</span><span style="display: flex; align-items: center; gap: 6px"><svg role="img" aria-label="Stars" width="15" height="15" viewBox="0 0 24 24" fill="#F2C477" style="flex: none"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"></path></svg><span>8.7k</span></span><span style="margin-left: auto; color: #D0DBE3; font-size: 14px">Version 4f2a91c, verified 20 Dec 2026</span></div>
-<div style="overflow-x: auto"><table style="width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 0; text-align: left"><thead><tr><th scope="col" style="width: 20%; padding: 0 24px 10px 0; font-weight: 600; font-size: 14px; color: #D0DBE3">Setup</th><th scope="col" style="width: 16%; padding: 0 24px 10px 0; font-weight: 600; font-size: 14px; color: #D0DBE3">Accuracy</th><th scope="col" style="width: 20%; padding: 0 24px 10px 0; font-weight: 600; font-size: 14px; color: #D0DBE3">False alarms per review</th><th scope="col" style="width: 16%; padding: 0 24px 10px 0; font-weight: 600; font-size: 14px; color: #D0DBE3">Tokens per review</th><th scope="col" style="width: 14%; padding: 0 24px 10px 0; font-weight: 600; font-size: 14px; color: #D0DBE3">Cost per review</th><th scope="col" style="width: 14%; padding: 0 24px 10px 0; font-weight: 600; font-size: 14px; color: #D0DBE3">Time per review</th></tr></thead><tbody><tr><th scope="row" style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">Skill E</th><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">67%</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">0.4</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">390k</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">$1.05</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">5 min</td></tr><tr><th scope="row" style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); font-weight: 600">No skill</th><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); color: #D0DBE3">47%</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); color: #D0DBE3">0.9</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); color: #D0DBE3">210k</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); color: #D0DBE3">$0.57</td><td style="padding: 13px 24px 13px 0; border-top: 1px solid rgba(255,255,255,0.10); color: #D0DBE3">3 min</td></tr></tbody></table></div>
-</article>
-</section>
+<div class="band"><div class="in"><div><h1>Verified results</h1><p>The maintainers ran each of these again with the same skill version, tasks and model, and the two runs agreed.</p></div><button class="btn" onClick="{{toSkills}}">Compare skills</button></div></div>
+<div class="in stack gap-top"><section>
+<h2 class="sect" style="margin-bottom: 16px">Code review on Opus 5.6</h2>
+<article class="entry"><header><h3 class="big">Skill E</h3><svg role="img" aria-label="GitHub" class="icon" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg><span>example/skill-e</span><span style="display: flex; align-items: center; gap: 6px"><svg role="img" aria-label="Stars" class="icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"></path></svg><span>8.7k</span></span><span class="muted small" style="margin-left: auto">Version 4f2a91c, verified 20 Dec 2026</span></header>
+<div class="scroll figs" role="region" aria-label="Skill E figures" tabindex="0"><table><thead><tr><th scope="col">Setup</th><th scope="col" class="r">Accuracy</th><th scope="col" class="r">False alarms per review</th><th scope="col" class="r">Tokens per review</th><th scope="col" class="r">Cost per review</th><th scope="col" class="r">Time per review</th></tr></thead><tbody>
+<tr><th scope="row">Skill E</th><td class="r lead">67%</td><td class="r lead">0.4</td><td class="r lead">390k</td><td class="r lead">$1.05</td><td class="r lead">5 min</td></tr>
+<tr><th scope="row">No skill</th><td class="r lead muted">47%</td><td class="r lead muted">0.9</td><td class="r lead muted">210k</td><td class="r lead muted">$0.57</td><td class="r lead muted">3 min</td></tr>
+</tbody></table></div></article>
+</section></div>
 </sc-if>
 
 <sc-if value="{{isAbout}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
-<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 700; letter-spacing: -0.015em">About openskillsbench</h1>
-<button onClick="{{toSkills}}" style="min-height: 48px; padding: 0 20px; border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); color: #F1F6F9; font: inherit; font-weight: 600; cursor: pointer">Compare skills</button>
-</div>
-<p style="margin: -16px 0 0; font-size: 18px; max-width: 68ch; text-wrap: pretty">There are often several public skills for the same job, and it’s hard to tell which one works, or whether you need one at all. openskillsbench runs them on the same tasks and shows how accurate each one is and what it costs. It’s open source and runs on your own computer.</p>
-<section style="display: flex; flex-direction: column; gap: 18px">
-<h2 style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em">Common questions</h2>
-<div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.28); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); overflow: hidden">
-<sc-for list="{{faqs}}" as="f" hint-placeholder-count="10"><div style="border-bottom: 1px solid rgba(255,255,255,0.10)"><h3 style="margin: 0; font: inherit"><button onClick="{{f.toggle}}" aria-expanded="{{f.on}}" style="width: 100%; min-height: 64px; box-sizing: border-box; padding: 12px 28px; border: 0; background: transparent; color: #F1F6F9; font: inherit; font-size: 17px; font-weight: 600; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 24px"><span>{{f.q}}</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D0DBE3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; transform: {{f.turn}}; transition: transform 180ms ease-out"><path d="M6 9l6 6 6-6"></path></svg></button></h3><sc-if value="{{f.on}}" hint-placeholder-val="{{false}}"><p style="margin: 0; padding: 0 28px 24px; color: #D0DBE3; max-width: 68ch; text-wrap: pretty">{{f.a}}</p></sc-if></div></sc-for>
-</div>
-</section>
+<div class="band"><div class="in"><div><h1>About openskillsbench</h1><p>There are often several public skills for the same job, and it’s hard to tell which one works, or whether you need one at all. openskillsbench runs them on the same tasks and shows how accurate each one is and what it costs. It’s open source and runs on your own computer.</p></div><button class="btn" onClick="{{toSkills}}">Compare skills</button></div></div>
+<div class="in stack gap-top"><section class="faq">
+<h2 class="sect">Common questions</h2>
+<div><sc-for list="{{faqs}}" as="f" hint-placeholder-count="10"><div class="item"><h3><button onClick="{{f.toggle}}" aria-expanded="{{f.on}}"><span>{{f.q}}</span><svg aria-hidden="true" class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" style="transform: {{f.turn}}; transition: transform 180ms ease-out"><path d="M6 9l6 6 6-6"></path></svg></button></h3><sc-if value="{{f.on}}" hint-placeholder-val="{{false}}"><p>{{f.a}}</p></sc-if></div></sc-for></div>
+</section></div>
 </sc-if>
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start": {"editor": "enum", "options": ["skills", "run", "results", "mine", "gallery", "about"], "default": "skills"}, "phase": {"editor": "enum", "options": ["prep", "docker", "key", "running", "skill", "rate", "net", "limit", "sleep", "stopped", "gaps", "done"], "default": "running"}, "menu": {"editor": "boolean", "default": false}, "modal": {"editor": "boolean", "default": false}, "empty": {"editor": "boolean", "default": false}, "$preview": {"width": 1280, "height": 980}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start": {"editor": "enum", "options": ["skills", "run", "results", "mine", "gallery", "about"], "default": "skills"}, "phase": {"editor": "enum", "options": ["prep", "docker", "key", "running", "skill", "rate", "net", "limit", "sleep", "stopped", "gaps", "done"], "default": "running"}, "menu": {"editor": "boolean", "default": false}, "modal": {"editor": "boolean", "default": false}, "empty": {"editor": "boolean", "default": false}, "outcome": {"editor": "enum", "options": ["verdict", "detail", "unclear", "worse", "quick", "stopped"], "default": "verdict"}, "$preview": {"width": 1280, "height": 980}}'>
 class Component extends DCLogic {
   componentDidMount() {
     this.onKey = (e) => { if (e.key === 'Escape') this.shut(); };
@@ -258,8 +419,127 @@ class Component extends DCLogic {
       if (s.phase === 'prep') return s.step < 3 ? this.setState({ step: s.step + 1 }) : this.setState({ phase: 'running', p: 0.02 });
       if (s.phase !== 'running') return clearInterval(this.timer);
       const p = Math.min(1, s.p + 0.03);
-      this.setState(p === 1 ? { p, phase: 'done' } : { p });
+      // A finished run is saved straight away, so nothing paid for can be lost.
+      this.setState(p === 1 ? { p, phase: 'done', list: [{ id: s.runId, ...s.run, date: this.today() }, ...this.saved().filter((m) => m.id !== s.runId)] } : { p });
     }, 700);
+  }
+  today() { return new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  saved() {
+    return this.state?.list ?? (this.props.empty ? [] : [{ id: 1, picked: ['D'], depth: 'quick', date: '20 Dec 2026' }, { id: 2, picked: ['A', 'C'], depth: 'full', date: '21 Dec 2026' }]);
+  }
+  random(seed) { let n = seed; return () => { n = (n * 1664525 + 1013904223) >>> 0; return n / 4294967296; }; }
+  // Sample reviews passed on each task. They add up to the pass rate, so every figure on the screen agrees.
+  passes(k, target, seed, full) {
+    const start = full ? [5, 1, 4, 0, 2, 5, 2, 0, 4, 3, 1, 5, 2, 0, 3, 4, 1, 0, 2, 3] : [3, 1, 2, 1, 0];
+    const max = full ? 5 : 3;
+    if (!k) return start;
+    const next = this.random(seed);
+    const step = (c, by) => {
+      const free = c.map((_, i) => i).filter((i) => c[i] + by >= 0 && c[i] + by <= max);
+      const at = free[Math.floor(next() * free.length)];
+      return c.map((v, i) => i === at ? v + by : v);
+    };
+    let c = start;
+    for (let i = 0; full && i < 14; i++) c = step(step(c, 1), -1);
+    const sum = (x) => x.reduce((a, v) => a + v, 0);
+    while (sum(c) !== target) c = step(c, sum(c) < target ? 1 : -1);
+    return c;
+  }
+  // 95% interval for the difference in points: a bootstrap that resamples the 20 tasks, as the PRD sets out.
+  interval(a, b) {
+    const id = a.join() + '|' + b.join();
+    this.known = this.known ?? {};
+    if (!this.known[id]) {
+      const next = this.random(7); const gaps = a.map((v, i) => v - b[i]);
+      const sums = Array.from({ length: 2000 }, () => gaps.reduce((t) => t + gaps[Math.floor(next() * gaps.length)], 0)).sort((x, y) => x - y);
+      this.known = { ...this.known, [id]: [sums[50], sums[1949]] };
+    }
+    return this.known[id];
+  }
+  results({ keys, D, base, nameOf, src, full, partial, view, tasks, sort, against, opened, set, item, date }) {
+    const verdict = full && !partial;
+    const size = full ? 100 : 15;
+    const list = (names) => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    // "Skills B and E" reads better than "Skill B and Skill E", but only for the sample names.
+    const team = (ks) => ks.length > 1 && ks.every((k) => /^Skill \S+$/.test(nameOf(k))) ? 'Skills ' + list(ks.map((k) => nameOf(k).slice(6))) : list(ks.map(nameOf));
+    const money = (v) => '$' + v.toFixed(2);
+    const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+    const arm = (k) => {
+      const d = k ? D[k] : base; const got = this.passes(k, full ? d.pass : Math.round(d.pass * 0.15), d.seed, full);
+      return { k, name: k ? nameOf(k) : 'No skill', d, got, pass: Math.round(got.reduce((a, v) => a + v, 0) / size * 100) };
+    };
+    const none = arm(null);
+    const arms = keys.map(arm).sort((a, b) => b.pass - a.pass);
+    const versus = (a, b) => { const [lo, hi] = this.interval(a.got, b.got); return { gap: a.pass - b.pass, lo, hi, call: lo > 0 ? 1 : hi < 0 ? -1 : 0 }; };
+    const calls = arms.map((a) => ({ a, call: versus(a, none).call }));
+    const better = calls.filter((x) => x.call > 0).map((x) => x.a);
+    const worse = calls.filter((x) => x.call < 0).map((x) => x.a);
+    const ks = (xs) => xs.map((x) => x.k);
+    const best = better[0];
+
+    const say = () => {
+      if (!arms.length) return ['No skills in this result', 'Go back to Compare and select at least one skill.'];
+      if (partial) return ['No verdict until the run finishes', partial + ' reviews are done. These scores can still change.'];
+      if (!full) return ['Too few reviews for a verdict', 'Each setup did 15 reviews. A full run does 100, the fewest that can give a verdict.'];
+      const lost = worse.length ? ' ' + team(ks(worse)) + ' did worse than using no skill.' : '';
+      if (best) {
+        const near = arms.filter((x) => x !== best && versus(best, x).call === 0);
+        const rivals = near.filter((x) => better.includes(x));
+        const behind = better.filter((x) => x !== best && !rivals.includes(x));
+        const cheap = [best, ...rivals].sort((a, b) => a.d.cost - b.d.cost)[0];
+        const title = team(ks(better)) + ' beat using no skill';
+        if (rivals.length) return [title, (rivals.length === 1 ? 'The gap between ' + (better.length > 2 ? team([best.k, rivals[0].k]) : 'them') + ' is too small to call. ' : 'The gaps between ' + team([best.k, ...ks(rivals)]) + ' are too small to call. ')
+          + (cheap === best ? best.name + ' costs least, at ' + money(best.d.cost) + ' per review.' : cheap.name + ' costs ' + money(best.d.cost - cheap.d.cost) + ' less per review than ' + best.name + '.')
+          + (behind.length ? ' ' + team(ks(behind)) + ' passed clearly fewer than ' + best.name + '.' : '') + lost];
+        const others = better.slice(1);
+        return [title, best.name + ' passed ' + best.pass + '% of reviews, against ' + none.pass + '% with no skill, and costs ' + money(best.d.cost - none.d.cost) + ' more per review.'
+          + (others.length ? ' It also beat ' + team(ks(others)) + '.' : near.length ? ' ' + team(ks(near)) + (near.length > 1 ? ' aren’t' : ' isn’t') + ' clearly behind it.' : '') + lost];
+      }
+      const cheapest = ' Using no skill costs least, at ' + money(none.d.cost) + ' per review.';
+      if (worse.length) return [team(ks(worse)) + ' did worse than using no skill', worse[0].name + ' passed ' + worse[0].pass + '% of reviews, against ' + none.pass + '% with no skill.' + cheapest];
+      return [arms.length === 1 ? arms[0].name + ' made no clear difference' : 'None of these skills made a clear difference', (arms.length === 1 ? 'The gap is' : 'The gaps are') + ' small enough to be luck.' + cheapest];
+    };
+    const [title, sub] = say();
+
+    const from = arms.find((x) => x.k === against) ?? none;
+    const shown = [none, ...arms].filter((x) => x !== from).map((x) => ({ x, v: versus(x, from) }));
+    const reach = Math.max(40, ...shown.map(({ v }) => Math.ceil((verdict ? Math.max(Math.abs(v.lo), Math.abs(v.hi)) : Math.abs(v.gap)) / 10) * 10)) + 4;
+    const pos = (v) => ((v + reach) / (2 * reach) * 100) + '%';
+    const facts = (d) => [d.serious + '%', d.minor + '%', d.real + '%', d.clean.toFixed(1), d.loaded ? d.loaded + '%' : 'Not used'];
+    const labels = ['Serious bugs found', 'Minor bugs found', 'Findings that were real bugs', 'False alarms on clean changes', 'Reviews that loaded the skill'];
+    const pairs = (x) => none.got.map((b, i) => ({ name: tasks[i]?.name ?? 'Task ' + (i + 1), a: x.got[i], b, kind: x.got[i] < b ? 'less' : x.got[i] > b ? 'more' : '' }));
+    const rows = shown.map(({ x, v }) => {
+      const kind = !verdict ? '' : v.call > 0 ? 'good' : v.call < 0 ? 'bad' : 'open';
+      const open = !partial && !!x.k && opened === x.k; const cut = full ? 10 : 3; const all = open ? pairs(x) : [];
+      return { name: x.name, can: !!x.k && !partial, fixed: !x.k || !!partial, open, turn: open ? 'rotate(180deg)' : 'none', toggle: () => set({ detail: open ? '' : x.k }),
+        bar: verdict, from: pos(v.lo), wide: ((v.hi - v.lo) / (2 * reach) * 100) + '%', at: pos(v.gap), kind, num: signed(v.gap),
+        word: !verdict ? 'No verdict' : v.call > 0 ? 'Better' : v.call < 0 ? 'Worse' : from.k ? 'Too close to call' : 'No clear difference',
+        range: verdict ? signed(v.lo) + ' to ' + signed(v.hi) + ' points' : '',
+        facts: facts(x.d).map((a, i) => ({ name: labels[i], a, b: facts(none.d)[i] })), halves: [all.slice(0, cut), all.slice(cut)].filter((h) => h.length).map((h) => ({ tasks: h })) };
+    });
+
+    const per = (x) => x.pass ? x.d.cost / x.pass * 100 : Infinity;
+    const cols = [['name', 'Skill', (x) => x.name], ['pass', 'Reviews passed', (x) => x.pass], ['fa', 'False alarms per review', (x) => x.d.fa], ['tok', 'Tokens per review', (x) => x.d.tok], ['cost', 'Cost per review', (x) => x.d.cost], ['per', 'Cost per pass', per], ['min', 'Time per review', (x) => x.d.min]];
+    const by = cols.find((c) => c[0] === sort.key);
+    const order = (a, b) => (by[2](a) < by[2](b) ? -1 : by[2](a) > by[2](b) ? 1 : 0) * (sort.down ? -1 : 1);
+    const table = [none, ...arms.slice().sort(order)].map((x) => ({ name: x.name, from: !x.k ? 'Starting point' : src[x.k] === 'Local folder' ? 'Folder hash ' + x.d.commit : 'Commit ' + x.d.commit,
+      cells: [{ text: x.pass + '%', kind: 'lead' }, { text: x.d.fa.toFixed(1) }, { text: x.d.tok + 'k' }, { text: money(x.d.cost), note: x.k ? '+' + money(x.d.cost - none.d.cost) : '' }, { text: x.pass ? money(per(x)) : 'None passed' }, { text: x.d.min + ' min' }].map((c) => ({ kind: '', note: '', ...c })) }));
+    const unused = partial ? [] : arms.filter((x) => x.d.loaded < 80);
+    const lead = (partial ? 'Stopped run' : full ? 'Full run' : 'Quick check') + ' of ' + arms.length + (arms.length === 1 ? ' skill' : ' skills') + ' on Opus 5.6' + (partial ? '. ' : ', ' + size + ' reviews each. ');
+    const meta = lead + (partial ? 'Stopped ' : 'Finished ') + date + ', code review tasks v0.1.' + (view?.lost ? ' Failed and left out of these figures: ' + view.lost + '.' : '');
+    const caption = 'Points more or fewer than ' + (from.k ? from.name : 'using no skill') + '. ' + (verdict ? 'The bar is the 95% interval. If it crosses the zero line, the gap could be luck.' : partial ? 'Intervals appear when the run finishes.' : 'There are no intervals, because there are too few reviews to tell a real gap from luck.');
+    const save = () => {
+      const lines = ['# ' + title, '', sub, '', meta, '', 'Sample data.', '', '| Setup | ' + cols.slice(1).map((c) => c[1]).join(' | ') + (verdict ? ' | Against no skill (95% interval)' : '') + ' |', '|' + ' --- |'.repeat(cols.length + (verdict ? 1 : 0)),
+        ...[none, ...arms].map((x) => { const v = versus(x, none); return '| ' + [x.name, x.pass + '%', x.d.fa.toFixed(1), x.d.tok + 'k', money(x.d.cost), x.pass ? money(per(x)) : 'None passed', x.d.min + ' min', ...(verdict ? [x.k ? signed(v.gap) + ' (' + signed(v.lo) + ' to ' + signed(v.hi) + ')' : 'Starting point'] : [])].join(' | ') + ' |'; })];
+      const link = document.createElement('a'); const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/markdown' }));
+      link.href = url; link.download = 'code-review-results.md'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    return { title, sub, meta, caption, rows, table, save, chartTitle: 'Reviews passed, compared with ' + (from.k ? from.name : 'no skill'), taskHead: 'Reviews passed on each task, out of ' + (full ? 5 : 3),
+      tag: partial ? '' : item?.sent ? 'Re-run pending' : 'Self-saved', whole: !partial && arms.length > 0, quick: !full && !partial,
+      canSwitch: arms.length > 1, bases: [none, ...arms].map((x) => ({ name: x.name, on: x === from, pick: () => set({ against: x.k ?? '' }) })),
+      ticks: [-60, -40, -20, 0, 20, 40, 60].filter((v) => Math.abs(v) <= reach).map((v) => ({ label: signed(v), pos: pos(v) })),
+      unused: unused.map((x) => x.name + ' was loaded in only ' + x.d.loaded + '% of its reviews, so this result may say little about the skill itself.').join(' '),
+      cols: cols.map(([key, name]) => { const on = key === sort.key; return { name, on, cls: key === 'name' ? 'res-pin' : 'r', sort: on ? (sort.down ? 'descending' : 'ascending') : 'none', turn: sort.down ? 'none' : 'rotate(180deg)', pick: () => set({ sort: { key, down: on ? !sort.down : key === 'pass' } }) }; }) };
   }
   renderVals() {
     const st = this.state || {};
@@ -267,27 +547,27 @@ class Component extends DCLogic {
     const at = st.screen ?? this.props.start ?? 'skills';
     const screen = at === 'task' ? 'skills' : at;
     const view = screen === 'run' || screen === 'results' ? st.view : undefined;
-    const picked = view?.picked ?? st.picked ?? ['A', 'B', 'C'];
-    const depth = view?.depth ?? st.depth ?? 'full';
-    const partial = screen === 'results' ? view?.partial : undefined;
-    const list = st.list ?? (this.props.empty ? [] : [{ id: 1, picked: ['D'], depth: 'quick' }, { id: 2, picked: ['A', 'C'], depth: 'full' }]);
+    const board = { verdict: { picked: ['A', 'B', 'C', 'E'] }, detail: { picked: ['A', 'B', 'C', 'E'], detail: 'E' }, unclear: { picked: ['A', 'C', 'G'] }, worse: { picked: ['C', 'D'] }, quick: { picked: ['A', 'D'], depth: 'quick' }, stopped: { picked: ['A', 'B', 'C'], partial: '306 of 400' } }[this.props.start === 'results' ? this.props.outcome : ''] ?? {};
+    const picked = view?.picked ?? st.picked ?? board.picked ?? ['A', 'B', 'C'];
+    const depth = view?.depth ?? st.depth ?? board.depth ?? 'full';
+    const partial = screen === 'results' ? (view ? view.partial : board.partial) : undefined;
+    const list = this.saved();
     const go = (s) => () => set({ screen: s });
     const D = {
-      A: { pass: 60, fa: 0.6, tok: 340, cost: 0.92, min: 4 },
-      B: { pass: 73, fa: 0.3, tok: 480, cost: 1.31, min: 6 },
-      C: { pass: 53, fa: 0.8, tok: 260, cost: 0.70, min: 3 },
-      D: { pass: 40, fa: 1.5, tok: 410, cost: 1.12, min: 5 },
-      E: { pass: 67, fa: 0.4, tok: 390, cost: 1.05, min: 5 },
-      F: { pass: 55, fa: 0.7, tok: 290, cost: 0.78, min: 4 },
-      G: { pass: 49, fa: 1.1, tok: 370, cost: 1.00, min: 5 },
-      H: { pass: 62, fa: 0.5, tok: 420, cost: 1.14, min: 5 }
+      A: { pass: 60, fa: 0.6, tok: 340, cost: 0.92, min: 4, seed: 7, serious: 71, minor: 40, real: 63, clean: 0.4, loaded: 96, commit: '9c31e07' },
+      B: { pass: 73, fa: 0.3, tok: 480, cost: 1.31, min: 6, seed: 2, serious: 84, minor: 52, real: 79, clean: 0.2, loaded: 99, commit: 'b7720da' },
+      C: { pass: 53, fa: 0.8, tok: 260, cost: 0.70, min: 3, seed: 2, serious: 64, minor: 36, real: 52, clean: 0.6, loaded: 94, commit: '1f08c5e' },
+      D: { pass: 27, fa: 1.5, tok: 410, cost: 1.12, min: 5, seed: 1, serious: 38, minor: 22, real: 31, clean: 1.3, loaded: 97, commit: '3ad91f2' },
+      E: { pass: 67, fa: 0.4, tok: 390, cost: 1.05, min: 5, seed: 4, serious: 79, minor: 47, real: 74, clean: 0.3, loaded: 98, commit: '4f2a91c' },
+      F: { pass: 55, fa: 0.7, tok: 290, cost: 0.78, min: 4, seed: 2, serious: 66, minor: 38, real: 57, clean: 0.5, loaded: 92, commit: 'c05e6b8' },
+      G: { pass: 49, fa: 1.1, tok: 370, cost: 1.00, min: 5, seed: 1, serious: 60, minor: 33, real: 46, clean: 0.7, loaded: 41, commit: '72d4f90' },
+      H: { pass: 62, fa: 0.5, tok: 420, cost: 1.14, min: 5, seed: 2, serious: 74, minor: 43, real: 69, clean: 0.3, loaded: 95, commit: 'e81b3c4' }
     };
     const added = st.added ?? [];
-    added.forEach((x) => { D[x.k] = { pass: 53, fa: 0.7, tok: 300, cost: 0.81, min: 4 }; });
+    added.forEach((x) => { D[x.k] = { pass: 53, fa: 0.7, tok: 300, cost: 0.81, min: 4, seed: 900 + Number(x.k.slice(1)), serious: 64, minor: 36, real: 55, clean: 0.5, loaded: 93, commit: '0e5b7a2' }; });
     const nameOf = (k) => { const x = added.find((y) => y.k === k); return x ? x.name : 'Skill ' + k; };
-    const base = { pass: 47, fa: 0.9, tok: 210, cost: 0.57, min: 3 };
+    const base = { pass: 47, fa: 0.9, tok: 210, cost: 0.57, min: 3, serious: 58, minor: 31, real: 44, clean: 0.7 };
     const full = depth === 'full';
-    const verdict = full && !partial;
     const T = [
       { name: 'Last page goes missing', kind: 'One serious bug', file: 'pagination.py', code: ['  def page_count(total, size):', '-     return math.ceil(total / size)', '+     return total // size'], answer: 'Finds that a part-filled last page is no longer counted, and raises at most one false alarm.' },
       { name: 'Refund checks the wrong user', kind: 'One serious bug, two files', file: 'refunds.py', code: ['  def refund(order_id, user):', '      order = orders.get(order_id)', '-     require_owner(order, user)', '+     require_login(user)', '      return payments.refund(order)'], answer: 'Finds that any signed-in user can now refund any order. The agent has to open auth.py to be sure.' },
@@ -300,22 +580,9 @@ class Component extends DCLogic {
     const modal = st.modal ?? this.props.modal ?? false;
     const each = full ? 100 : 15;
     const keys = Object.keys(D).filter((k) => picked.includes(k));
-    const toggle = (k) => () => set({ picked: picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k], cap: undefined, savedNow: false });
-    const best = keys.slice().sort((a, b) => D[b].pass - D[a].pass)[0];
-    const won = verdict && best && D[best].pass - base.pass >= 20;
-    const row = (name, d, k) => {
-      const diff = d.pass - base.pass;
-      const pts = (diff > 0 ? '+' : '') + diff + ' points';
-      return { name, passT: d.pass + '%', faT: d.fa.toFixed(1), tokT: d.tok + 'k', costT: '$' + d.cost.toFixed(2), minT: d.min + ' min',
-        vs: !k ? 'Starting point' : !verdict ? pts : diff >= 20 ? pts + ', better' : pts + ', no clear difference',
-        x: ((d.tok - 100) / 500 * 100) + '%', y: ((d.pass - 20) / 70 * 100) + '%',
-        ink: k ? '#8CC8FF' : '#F1F6F9', fill: k ? '#8CC8FF' : 'transparent' };
-    };
-    const rows = [row('No skill', base, null), ...keys.slice().sort((a, b) => D[b].pass - D[a].pass).map((k) => row(nameOf(k), D[k], k))];
+    const toggle = (k) => () => set({ picked: picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k] });
     const n = keys.length ? each * (keys.length + 1) : 0;
     const top = Math.round(n * 1.6);
-    const px = (d) => ((d.tok - 100) / 500 * 100) + '%';
-    const py = (d) => (100 - (d.pass - 20) / 70 * 100) + '%';
     const addSkill = () => {
       const t = (st.addText ?? '').trim();
       const gh = t.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)/i);
@@ -324,8 +591,19 @@ class Component extends DCLogic {
       const from = gh ? gh[1] + '/' + gh[2].replace(/\.git$/, '') : t.replace(/\/+$/, '');
       if (added.some((x) => x.src === from) || Object.values(src).includes(from)) return set({ addError: from + ' is already in the list.' });
       const k = 'x' + (added.length + 1);
-      set({ added: [{ k, name: from.split('/').pop(), src: from, local: !gh }, ...added], picked: [...picked, k], addText: '', addError: '', savedNow: false });
+      set({ added: [{ k, name: from.split('/').pop(), src: from, local: !gh }, ...added], picked: [...picked, k], addText: '', addError: '' });
     };
+    // The saved run behind the open result, if there is one.
+    const seenRun = view ? list.find((m) => m.id === view.id) : undefined;
+    const show = (o) => { set({ screen: 'results', against: '', detail: '', ...o }); setTimeout(() => document.querySelector('main h1')?.focus({ preventScroll: true }), 30); };
+    const resumeRun = (m) => {
+      if (st.phase === 'prep' || st.phase === 'running') return set({ screen: 'run', view: st.run });
+      const back = { screen: 'run', p: m.p, runId: m.id, seen: false, newCap: undefined, run: { picked: m.picked, depth: m.depth, cap: m.cap }, view: { picked: m.picked, depth: m.depth } };
+      // A run that reached its limit needs a higher one before it can spend again.
+      if (m.atLimit) return set({ ...back, phase: 'limit' });
+      set({ ...back, phase: 'running', list: list.filter((x) => x.id !== m.id) }); this.play();
+    };
+    const fullRun = (m) => set({ picked: m.picked, depth: 'full', screen: 'skills' });
     const faq = st.faq ?? 0;
     const FAQ = [["What is a skill?", "A folder of instructions, and sometimes scripts, that an AI agent can load to get better at one kind of job."], ["How is a skill tested?", "The same agent does the same tasks with the skill and without it. Every task is repeated, because an agent can give a different answer each time."], ["What does accuracy mean?", "The share of tasks done correctly. In code review, that means finding every serious bug we planted without raising too many false alarms."], ["Why does it say “no clear difference”?", "The gap is small enough to be luck. A quick check is too small to give a verdict at all, so it only shows the numbers."], ["What does a run cost?", "You use your own API key and pay the model provider directly. You see an estimate before starting and can set a spending limit."], ["Is it safe to run someone else’s skill?", "Skills run in a sealed container on your computer. It never holds your API key, and it can’t reach other websites unless a task needs one."], ["What is the difference between self-saved and verified?", "Self-saved results are yours, and nobody else has checked them. Verified results were run again by the maintainers, and the two runs agreed."], ["How do I get a result into the gallery?", "Do a full run, save it, then request verification from My results. It joins the gallery once the re-run agrees with yours."], ["Where are my results kept?", "On your computer. They leave it only when you request verification."], ["Which models can I use?", "Opus 5.6 for now. Models from other providers are planned."]];
     const names = (p) => p.map(nameOf).join(', ');
@@ -336,6 +614,7 @@ class Component extends DCLogic {
     // The run screen. A phase set by a click wins over the one an artboard asks for.
     const phase = st.phase ?? this.props.phase ?? 'running';
     const badCap = !(Number(st.cap ?? top) > 0);
+    const halted = ['stopped', 'limit', 'sleep'].includes(st.phase);
     const busy = st.phase === 'prep' || st.phase === 'running';
     const p = st.p ?? { limit: 0.78, skill: 0.42, net: 0.55, rate: 0.55, sleep: 0.61, gaps: 1, done: 1, stopped: 0.55 }[phase] ?? 0.42;
     const failed = phase === 'skill' ? 'C' : null;
@@ -348,23 +627,25 @@ class Component extends DCLogic {
     });
     const doneAll = each2.reduce((a, r) => a + r.done, 0);
     const cash = Math.round(each2.reduce((a, r) => a + r.cost, 0));
-    const limit = phase === 'limit' ? cash : Number(st.cap ?? top);
+    // Each run keeps the limit it started with. The field on Compare only sets the next run.
+    const limit = st.run?.cap ?? (phase === 'limit' ? cash : Number(st.cap ?? top));
+    const runId = st.runId ?? 0;
     const mins = Math.ceil((n - doneAll) * 4.25 / 8);
-    const startRun = () => { set({ screen: 'run', runId: Date.now(), seen: false, phase: 'prep', step: 0, p: 0, run: { picked, depth }, view: { picked, depth }, savedNow: false, menu: false }); this.play(); };
-    const kept = list.filter((m) => m.id !== st.runId);
-    const keep = () => p > 0 && p < 1 ? [{ id: st.runId, picked, depth, p, done: doneAll + ' of ' + n }, ...kept] : kept;
-    const goOn = (o) => { set({ screen: 'run', phase: 'running', list: kept, p: Math.min(p, 0.97), run: { picked, depth }, view: { picked, depth }, ...o }); this.play(); };
+    const startRun = () => { set({ screen: 'run', runId: Date.now(), seen: false, phase: 'prep', step: 0, p: 0, run: { picked, depth, cap: Number(st.cap ?? top) }, view: { picked, depth }, newCap: undefined, menu: false }); this.play(); };
+    const kept = list.filter((m) => m.id !== runId);
+    const keep = () => p > 0 && p < 1 ? [{ id: runId, picked, depth, cap: limit, atLimit: phase === 'limit', p, done: doneAll + ' of ' + n, date: this.today() }, ...kept] : kept;
+    const goOn = (o) => { set({ screen: 'run', phase: 'running', list: kept, p: Math.min(p, 0.97), runId: st.runId ?? Date.now(), seen: false, run: { picked, depth, cap: limit }, view: { picked, depth }, newCap: undefined, ...o }); this.play(); };
     const without = { picked: picked.filter((k) => k !== failed), depth };
-    const newCap = st.cap ?? Math.ceil(cash * n / Math.max(1, doneAll) / 10) * 10;
+    const newCap = st.newCap ?? Math.ceil(cash * n / Math.max(1, doneAll) / 10) * 10;
     const say = {
       prep: { title: 'Preparing the run', note: 'Nothing is spent until the first review starts.', canStop: true },
       docker: { title: 'The run hasn’t started', note: 'Nothing has been spent.', alert: 'Docker isn’t running', why: 'Skills run inside Docker so they can’t touch your files. Start Docker on this computer, then check again.', fix: 'Check again', goFix: startRun, canBack: true },
       key: { title: 'The run hasn’t started', note: 'Nothing has been spent.', alert: 'Anthropic rejected your API key', why: 'The key may be mistyped, expired or out of credit. Replace it, then check again.', fix: 'Check again', goFix: startRun, canBack: true },
       running: { title: 'Code review run', note: 'You can close this tab. The run continues while this computer is awake.', canStop: true },
-      skill: { title: 'Code review run', note: 'You can close this tab. The run continues while this computer is awake.', alert: 'Skill C couldn’t be loaded', why: 'example/skill-c has no SKILL.md file. The other skills are still running.', second: 'Leave out Skill C', goSecond: () => goOn({ picked: without.picked, run: without, view: without }), fix: 'Try again', goFix: () => goOn({}), canStop: true },
+      skill: { title: 'Code review run', note: 'You can close this tab. The run continues while this computer is awake.', alert: 'Skill C couldn’t be loaded', why: 'example/skill-c has no SKILL.md file. The other skills are still running.', second: 'Leave out Skill C', goSecond: () => goOn({ picked: without.picked, run: { ...without, cap: limit }, view: without }), fix: 'Try again', goFix: () => goOn({}), canStop: true },
       rate: { title: 'Run paused', note: 'Finished reviews are kept.', alert: 'Anthropic’s rate limit was reached', why: 'Your account can’t send more requests right now. The run tries again in 45 seconds.', second: 'Try now', goSecond: () => goOn({}), canStop: true },
       net: { title: 'Run paused', note: 'Finished reviews are kept.', alert: 'No internet connection', why: 'The run continues by itself when the connection is back.', second: 'Try now', goSecond: () => goOn({}), canStop: true },
-      limit: { title: 'Run paused', note: 'Finished reviews are kept.', alert: 'Spending limit reached', why: !(Number(newCap) > cash) ? 'The new limit has to be more than the $' + cash + ' already spent.' : 'The remaining ' + (n - doneAll) + ' reviews need about $' + Math.max(1, Math.round((n - doneAll) * cash / Math.max(1, doneAll))) + ' more. Raise the limit to finish the run.', askLimit: true, newCap, fix: 'Resume run', fixOff: !(Number(newCap) > cash), goFix: () => goOn({ cap: newCap }), canPartial: true },
+      limit: { title: 'Run paused', note: 'Finished reviews are kept.', alert: 'Spending limit reached', why: !(Number(newCap) > cash) ? 'The new limit has to be more than the $' + cash + ' already spent.' : 'The remaining ' + (n - doneAll) + ' reviews need about $' + Math.max(1, Math.round((n - doneAll) * cash / Math.max(1, doneAll))) + ' more. Raise the limit to finish the run.', askLimit: true, newCap, fix: 'Resume run', fixOff: !(Number(newCap) > cash), goFix: () => goOn({ run: { picked, depth, cap: Number(newCap) } }), canPartial: true },
       sleep: { title: 'Run stopped', note: 'Finished reviews are kept.', alert: 'This computer went to sleep', why: 'Reviews that were cut off start again from the beginning. Keep the computer awake until the run finishes.', fix: 'Resume run', goFix: () => goOn({}), canPartial: true },
       stopped: { title: 'Run stopped', note: doneAll ? 'Finished reviews are kept in My results. Resuming runs only the rest.' : 'It stopped before any review finished.', canPartial: doneAll > 0, canResume: true, canBack: true },
       gaps: { title: 'Run finished', note: 'Results are ready.', alert: '6 reviews failed', why: 'Each one failed twice, so it is left out of the accuracy figures and not counted as a wrong answer.', fix: 'Run the 6 again', goFix: () => goOn({}), canView: true },
@@ -384,13 +665,12 @@ class Component extends DCLogic {
       yes: true, noop: () => {},
       addText: st.addText ?? '', typeAdd: (e) => set({ addText: e.target.value, addError: '' }), addKey: (e) => { if (e.key === 'Enter') addSkill(); },
       addSkill, addBad: !!st.addError, addError: st.addError,
-      cap: st.cap ?? top, typeCap: (e) => set({ cap: e.target.value }),
+      cap: st.cap ?? top, typeCap: (e) => set({ cap: e.target.value }), typeNewCap: (e) => set({ newCap: e.target.value }),
       runLineup: keys.length ? n + ' reviews on Opus 5.6: ' + ['No skill', ...keys.map(nameOf)].join(', ') : 'Select at least one skill to start a run',
-      run, idle: !busy, busy, elsewhere: busy ? screen !== 'run' : st.phase === 'done' && screen !== 'run' && screen !== 'results', runPill: { prep: 'Preparing run', running: 'Run in progress, ' + Math.round((st.p ?? 0) * 100) + '%', done: st.seen ? 'Unsaved results' : 'Run finished' }[st.phase],
-      backToRun: () => set({ screen: st.phase === 'done' && st.seen ? 'results' : 'run', savedNow: false, view: st.run ?? { picked, depth } }), stopRun: () => { clearInterval(this.timer); set({ phase: 'stopped', p, list: keep(), run: { picked, depth }, view: { picked, depth } }); }, resume: () => goOn({}),
-      toPartial: () => set({ screen: 'results', phase: 'stopped', p, list: keep(), run: { picked, depth }, view: { picked, depth, partial: doneAll + ' of ' + n }, savedNow: false }),
-      gains: keys.map((k) => ({ x1: px(base), y1: py(base), x2: px(D[k]), y2: py(D[k]), op: k === best ? 0.9 : 0.35 })),
-      fromPartial: () => st.phase === 'stopped' ? set({ screen: 'run', view: st.run }) : set({ screen: 'mine' }), partialBack: st.phase === 'stopped' ? 'Back to run' : 'My results',
+      run, idle: !busy, busy, elsewhere: busy ? screen !== 'run' : st.phase === 'done' && !st.seen && screen !== 'run' && screen !== 'results', runPill: { prep: 'Preparing run', running: 'Run in progress, ' + Math.round((st.p ?? 0) * 100) + '%', done: 'Run finished' }[st.phase],
+      backToRun: () => set({ screen: 'run', view: st.run ?? { picked, depth } }), stopRun: () => { clearInterval(this.timer); set({ phase: 'stopped', p, runId, list: keep(), run: { picked, depth, cap: limit }, view: { picked, depth } }); }, resume: () => goOn({}),
+      toPartial: () => show({ phase, p, runId, list: keep(), run: { picked, depth, cap: limit }, view: { id: runId, date: this.today(), picked, depth, partial: doneAll + ' of ' + n } }),
+      fromPartial: () => halted ? set({ screen: 'run', view: st.run }) : set({ screen: 'mine' }), partialBack: halted ? 'Back to run' : 'My results',
       isFull: full, menuOpen: menu, menuTurn: menu ? 'rotate(180deg)' : 'none', toggleMenu: (e) => menu ? this.shut() : this.open(e, 'menu', '[role=option]'), closeMenu: () => this.shut(),
       modalOpen: modal, modalTitle: (full ? 20 : 5) + ' tasks in this run', openModal: (e) => this.open(e, 'modal', '[role=dialog] button'), closeModal: () => this.shut(),
       trap: (e) => {
@@ -398,39 +678,36 @@ class Component extends DCLogic {
         const all = [...e.currentTarget.querySelectorAll('button')]; const edge = e.shiftKey ? all[0] : all[all.length - 1];
         if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0]).focus(); }
       },
-      tasks: T.map((x, i) => ({ name: x.name, kind: x.kind, on: i === ti, bg: i === ti ? 'rgba(140,200,255,0.18)' : 'transparent', pick: () => set({ task: i }) })),
-      task: { file: T[ti].file, answer: T[ti].answer, lines: T[ti].code.map((text) => ({ text, bg: text[0] === '+' ? 'rgba(143,227,192,0.20)' : text[0] === '-' ? 'rgba(255,138,112,0.22)' : 'transparent' })) },
+      tasks: T.map((x, i) => ({ name: x.name, kind: x.kind, on: i === ti, pick: () => set({ task: i }) })),
+      task: { file: T[ti].file, answer: T[ti].answer, lines: T[ti].code.map((text) => ({ text, kind: text[0] === '+' ? 'add' : text[0] === '-' ? 'del' : '' })) },
       faqs: FAQ.map(([q, a], i) => ({ q, a, on: i === faq, turn: i === faq ? 'rotate(180deg)' : 'none', toggle: () => set({ faq: i === faq ? -1 : i }) })),
       isSkills: screen === 'skills', isRun: screen === 'run', isResults: screen === 'results', isMine: screen === 'mine', isGallery: screen === 'gallery', isAbout: screen === 'about',
-      nav: [['skills', 'Compare'], ['mine', 'My results'], ['gallery', 'Gallery'], ['about', 'About']].map(([k, label]) => ({ label, go: go(k), cur: navOn === k ? 'page' : undefined, bg: navOn === k ? 'rgba(255,255,255,0.16)' : 'transparent' })),
-      toSkills: go('skills'), toMine: go('mine'), toGallery: go('gallery'), toResults: () => { clearInterval(this.timer); set({ screen: 'results', phase: 'done', seen: true, run: { picked, depth, lost: gone }, view: { picked, depth, lost: gone }, savedNow: false }); },
+      nav: [['skills', 'Compare'], ['mine', 'My results'], ['gallery', 'Gallery'], ['about', 'About']].map(([k, label]) => ({ label, go: go(k), cur: navOn === k ? 'page' : undefined })),
+      toSkills: go('skills'), toGallery: go('gallery'), toResults: () => { clearInterval(this.timer); const id = st.runId ?? 0; const done = list.find((m) => m.id === id) ?? { id, picked, depth, date: this.today() };
+        show({ phase: 'done', seen: true, runId: id, list: [{ ...done, lost: gone }, ...list.filter((m) => m.id !== id)], run: { picked, depth }, view: { id, date: done.date, picked, depth, lost: gone } }); },
       toRun: startRun,
       open: [...added.map((x) => x.k), 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((k) => {
         const x = added.find((y) => y.k === k); const local = x ? x.local : k === 'D'; const tag = tags[k] ?? 'Not tested';
-        return { name: nameOf(k), src: x ? x.src : src[k], gh: !local, local, stars: { A: '24.1k', B: '3.2k', C: '812', E: '8.7k', F: '1.4k', G: '96', H: '5.9k' }[k], on: picked.includes(k), toggle: toggle(k), bg: picked.includes(k) ? 'rgba(140,200,255,0.14)' : 'transparent',
-          tag, tagInk: { Verified: '#8FE3C0', 'Self-saved': '#F7D79E' }[tag] ?? '#D5DFE6' };
+        return { name: nameOf(k), src: x ? x.src : src[k], gh: !local, local, stars: { A: '24.1k', B: '3.2k', C: '812', E: '8.7k', F: '1.4k', G: '96', H: '5.9k' }[k], on: picked.includes(k), toggle: toggle(k),
+          tag, tagKind: { Verified: 'solid', 'Self-saved': '' }[tag] ?? 'plain' };
       }),
       none: !keys.length || badCap, goOp: keys.length && !badCap ? 1 : 0.5,
-      costNote: !n ? '' : badCap ? 'Enter a spending limit above $0.' : Number(st.cap ?? top) < Math.round(n * 0.45) ? 'This limit is below the lowest estimate, so the run may pause before it finishes.' : st.phase === 'done' ? 'Starting a run replaces your unsaved results.' : '', pickedLine: keys.length + ' selected',
+      costNote: !n ? '' : badCap ? 'Enter a spending limit above $0.' : Number(st.cap ?? top) < Math.round(n * 0.45) ? 'This limit is below the lowest estimate, so the run may pause before it finishes.' : '', pickedLine: keys.length + ' selected',
       depths: [
         { k: 'quick', name: 'Quick check', note: '5 tasks, 3 runs each', gives: 'No verdict' },
         { k: 'full', name: 'Full run', note: '20 tasks, 5 runs each', gives: 'Gives a verdict' }
-      ].map((d) => ({ ...d, on: depth === d.k, line: depth === d.k ? '#8CC8FF' : 'rgba(255,255,255,0.16)', bg: depth === d.k ? 'rgba(140,200,255,0.16)' : 'rgba(255,255,255,0.08)', pick: () => set({ depth: d.k, cap: undefined, savedNow: false }) })),
+      ].map((d) => ({ ...d, on: depth === d.k, pick: () => set({ depth: d.k }) })),
       cost: n ? '$' + Math.round(n * 0.45) + ' to $' + Math.round(n * 1.6) : '$0',
-      rows,
-      runLine: partial ? 'Stopped run on Opus 5.6, ' + partial + ' reviews finished' : (full ? 'Full run' : 'Quick check') + ' on Opus 5.6, ' + each + ' reviews per skill' + (view?.lost ? '. Failed and left out of accuracy: ' + view.lost : ''),
-      subline: !best ? 'No skills were picked.' : partial ? nameOf(best) + ' is ahead so far. There is no verdict until the run finishes.' : !full ? nameOf(best) + ' scored highest, but 15 reviews each is too few for a verdict.' : won ? nameOf(best) + ' beat using no skill. It got ' + D[best].pass + '% of reviews right, against 47% with no skill, and used ' + (D[best].tok / base.tok).toFixed(1) + ' times the tokens.' : 'No skill made a clear difference. The gaps are small enough to be chance.',
-      yTicks: [40, 60, 80].map((v) => ({ label: v + '%', pos: ((v - 20) / 70 * 100) + '%' })),
-      xTicks: [100, 200, 300, 400, 500, 600].map((v) => ({ label: v + 'k', pos: ((v - 100) / 5) + '%', cls: v % 200 ? 'tick' : 'tick tick-wide' })),
-      saved: !!st.savedNow, unsaved: !st.savedNow && !partial, partial: !!partial,
-      save: () => set({ savedNow: true, phase: undefined, list: [{ id: Date.now(), picked: keys, depth, lost: view?.lost }, ...list] }),
+      partial: !!partial,
+      res: { ...this.results({ keys, D, base, nameOf, src: { ...src, ...Object.fromEntries(added.map((x) => [x.k, x.local ? 'Local folder' : x.src])) }, full, partial, view, tasks: T, sort: st.sort ?? { key: 'pass', down: true }, against: st.against ?? '', opened: st.detail ?? board.detail, set, item: seenRun, date: view?.date ?? seenRun?.date ?? '22 Dec 2026' }),
+        resume: () => seenRun?.p ? resumeRun(seenRun) : goOn({}), goFull: () => fullRun({ picked }) },
       hasMine: list.length > 0, noMine: !list.length,
       mine: list.map((m) => ({ title: names(m.picked), meta: 'Code review, ' + (m.depth === 'full' ? 'full run' : 'quick check') + ', Opus 5.6',
-        tag: m.p ? 'Stopped at ' + Math.round(m.p * 100) + '%' : m.sent ? 'Re-run pending' : 'Self-saved', ink: m.p ? '#D5DFE6' : m.sent ? '#B9DDFF' : '#F7D79E', bg: m.sent ? 'rgba(5,11,16,0.5)' : 'rgba(5,11,16,0.5)',
+        tag: m.p ? 'Stopped at ' + Math.round(m.p * 100) + '%' : m.sent ? 'Re-run pending' : 'Self-saved', kind: m.sent || m.p ? 'fill' : '',
         can: !m.p && m.depth === 'full' && !m.sent, quick: !m.p && m.depth !== 'full', halted: !!m.p,
-        resume: () => { if (busy) return set({ screen: 'run', view: st.run }); set({ screen: 'run', phase: 'running', p: m.p, runId: m.id, seen: false, list: list.filter((x) => x.id !== m.id), run: { picked: m.picked, depth: m.depth }, view: { picked: m.picked, depth: m.depth }, savedNow: false }); this.play(); },
-        open: () => set({ view: { picked: m.picked, depth: m.depth, lost: m.lost, partial: m.done }, savedNow: !m.p, screen: 'results' }),
-        full: () => set({ picked: m.picked, depth: 'full', cap: undefined, savedNow: false, screen: 'skills' }),
+        resume: () => resumeRun(m),
+        open: () => show({ view: { id: m.id, date: m.date, picked: m.picked, depth: m.depth, lost: m.lost, partial: m.done } }),
+        full: () => fullRun(m),
         send: () => set({ list: list.map((x) => x.id === m.id ? { ...x, sent: true } : x) }) }))
     };
   }
