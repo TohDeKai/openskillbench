@@ -8,6 +8,9 @@ This project is at the design stage. There is no working app in this repository 
 | --- | --- |
 | [docs/prd-v0.2.md](docs/prd-v0.2.md) | Product requirements, draft v0.2 (working title: SkillBench) |
 | [docs/pilot-plan.md](docs/pilot-plan.md) | Proposed 18-review pilot. Not approved or run yet |
+| [PRODUCT.md](PRODUCT.md) | Who the app is for and what must stay true |
+| [DESIGN.md](DESIGN.md) | Colours, type and rules for the mockup’s look |
+| [docs/design-review.md](docs/design-review.md) | Design review of the mockup, with what has been fixed |
 | [mockup/project/](mockup/project/) | Source of the clickable mockup |
 
 ## About the mockup
