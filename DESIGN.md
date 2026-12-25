@@ -13,6 +13,7 @@ colors:
   good: "#35B87F"
   open: "#FFD23F"
   bad: "#F4704F"
+  error: "#A8300F"
 typography:
   display:
     fontFamily: "Archivo, Arial, sans-serif"
@@ -40,7 +41,8 @@ Results are shown the way election coverage shows them: a clear call for each sk
 ## Colors
 
 - **Band** is the shell: header, page title and cost strip. It is never used for a verdict.
-- **Good, open and bad** are verdict colours. Open yellow also marks anything that needs attention, such as a paused run.
+- **Good, open and bad** are verdict colours. Open yellow also marks anything that needs attention, such as a paused run or a failed connection check.
+- **Error** red is for field borders and the message under a field. It is never a verdict.
 - A verdict always has its word as well as its colour. Unclear intervals are also striped.
 - Grey-green blocks mean there is no verdict.
 
@@ -57,7 +59,10 @@ A full-width green band holds the page title. The main panel overlaps it by 28px
 - **Result row:** name, interval against a zero line, difference, and a call block.
 - **Buttons:** square, 48px high, 2px outline. One solid button per view.
 - **Alert:** a solid yellow block with the problem, what to do and the action.
-- **Tags:** outlined for self-saved, solid green for verified, tinted for stopped or pending.
+- **Tags:** outlined for self-saved and untested, solid green for verified, tinted for tested, stopped or pending.
+- **Dropdown:** a white box with a 2px outline that opens a list below it, used for task and model. Arrow keys, Home, End, Escape and Tab all work.
+- **Form field:** label above, help below, and any error between the field and its help. The first field with an error gets focus.
+- **Check strip:** the steps of a connection test side by side, each with an icon and a word. A failed step turns yellow.
 
 ## Motion
 

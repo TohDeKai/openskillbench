@@ -12,7 +12,7 @@ The mockups need a runtime that is not in this repository, so the screens were r
 
 ## Updates since the review
 
-The results screen was rebuilt on 25 December 2026 around intervals and ties, and the spending limit was fixed the same day. All screens then moved to the new look in DESIGN.md, so findings about the old colours and panels no longer apply. Line numbers below are from before that change.
+The results screen was rebuilt on 25 December 2026 around intervals and ties, and the spending limit was fixed the same day. All screens then moved to the new look in DESIGN.md, so findings about the old colours and panels no longer apply. Line numbers below are from before that change. Provider, model and API key screens were added later the same day, and those have not had a design review.
 
 | ID | Status |
 | --- | --- |
@@ -23,7 +23,10 @@ The results screen was rebuilt on 25 December 2026 around intervals and ties, an
 | F6 | Fixed |
 | F7 | Fixed |
 | F8 | Fixed on Results; Gallery and About still say accuracy |
+| F9 | Fixed: keys can be replaced on Models, or on the run screen when one is rejected |
 | F10 | Partly fixed: task results and a Markdown report; no transcripts or JSON |
+| F13 | Fixed: tags come from saved results on the chosen model |
+| F14 | Fixed: only Skill E is tagged Verified, and only on Opus 5.6 |
 | F17 | Fixed |
 | F27 | Fixed |
 | F28 | Fixed |
@@ -31,7 +34,8 @@ The results screen was rebuilt on 25 December 2026 around intervals and ties, an
 | F34 | Fixed |
 | F18 | Partly fixed: shown on Results, not on My results rows |
 | F24 | Fixed: every screen stacks, with no sideways overflow from 320px |
-| T5 | Partly fixed: View results and Open results move focus |
+| T5 | Partly fixed: View results, Open results, Models and Connect a provider move focus |
+| T7 | Fixed for the task and model dropdowns |
 | T20 | Partly fixed: names added on Results |
 
 ## Findings
