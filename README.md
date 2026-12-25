@@ -1,6 +1,6 @@
 # openskillsbench
 
-A locally hosted app for comparing AI agent skills on the same tasks, by accuracy, tokens, cost and time.
+A locally hosted app for comparing AI agent skills on the same tasks, by accuracy, tokens, cost and time, using an API key from the provider you choose.
 
 This project is at the design stage. There is no working app in this repository yet.
 
@@ -8,6 +8,7 @@ This project is at the design stage. There is no working app in this repository 
 | --- | --- |
 | [docs/prd-v0.2.md](docs/prd-v0.2.md) | Product requirements, draft v0.2 (working title: SkillBench) |
 | [docs/pilot-plan.md](docs/pilot-plan.md) | Proposed 18-review pilot. Not approved or run yet |
+| [docs/roadmap.md](docs/roadmap.md) | Steps from the mockup to a first working version. Draft |
 | [PRODUCT.md](PRODUCT.md) | Who the app is for and what must stay true |
 | [DESIGN.md](DESIGN.md) | Colours, type and rules for the mockup’s look |
 | [docs/design-review.md](docs/design-review.md) | Design review of the mockup, with what has been fixed |

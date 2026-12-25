@@ -1,8 +1,8 @@
 # Pilot plan: code review skill comparison
 
-Dec 22, 2026 · Kai
+Dec 22, 2026 · Kai · Updated Dec 25, 2026 to use DeepSeek
 
-The pilot runs 18 code reviews with Claude Opus 5.6 to show whether the approach works and what it costs. Spending stops at $40. It is too small to say whether a skill is good.
+The pilot runs 18 code reviews with DeepSeek Flash in Claude Code to show whether the approach works and what it costs. Spending stops at $10. The app is meant to work with any provider’s API key, and DeepSeek is the first one tested. It is too small to say whether a skill is good.
 
 ## Questions it answers
 
@@ -10,12 +10,13 @@ The pilot runs 18 code reviews with Claude Opus 5.6 to show whether the approach
 2. What does one review cost, and how long does it take?
 3. Can a script reliably match an agent’s findings to known bugs?
 4. Does Claude Code load the skill without being told to?
+5. Do skills and sub-agents work when Claude Code runs a model that is not Claude?
 
 ## Approval needed
 
-Approving this plan covers building the pilot and spending up to $40 on the Anthropic API. It needs three things from Kai:
+Approving this plan covers building the pilot and spending up to $10 on the DeepSeek API. It needs three things from Kai:
 
-- [ ] An Anthropic API key with a $40 spending limit, set in the terminal and never pasted into chat
+- [ ] A DeepSeek API key made for this pilot, set in the terminal and never pasted into chat
 - [ ] A computer with Docker to run it on
 - [ ] A yes to creating a private GitHub repository named `openskillsbench`
 
@@ -24,11 +25,11 @@ Approving this plan covers building the pilot and spending up to $40 on the Anth
 | Part | Choice |
 | --- | --- |
 | Runner | Harbor, in local Docker containers |
-| Agent and model | Claude Code with Opus 5.6, both versions pinned |
+| Agent and model | Claude Code, version pinned, with `deepseek-flash`. DeepSeek can update the model behind that name, so the version it lists is recorded on the day |
 | Compared | No skill, and one skill |
 | Runs | 3 tasks × 2 setups × 3 runs = 18 reviews |
-| Expected cost | $8 to $29, from assumed token counts |
-| Limits | $5 and 15 minutes per review, $40 in total |
+| Expected cost | $0.40 to $1.50 at peak prices, from assumed token counts |
+| Limits | $1 and 15 minutes per review, $10 in total, enforced by our key proxy |
 
 ### Why Harbor first
 
@@ -67,7 +68,7 @@ Each skill’s own files and licence still need checking before that comparison.
 3. **Run one paid review.** Check the transcript, token count, cost and skill loading. Stop here if any are missing.
 4. **Run the other 17 reviews** in shuffled order.
 5. **Check scoring by hand.** Read all 18 reviews and compare them with the script’s scores.
-6. **Report** the answers to the four questions, and update the cost table in the [PRD](prd-v0.2.md).
+6. **Report** the answers to the five questions, and update the cost table in the [PRD](prd-v0.2.md).
 
 ## What happens next
 
@@ -76,7 +77,8 @@ Each skill’s own files and licence still need checking before that comparison.
 | Harbor passes the safety checks, and scoring matches the hand check on at least 17 of 18 reviews | Plan the 20-task set and a budget for five skills |
 | Harbor fails a safety check | Compare fixing it with writing a small runner, before any paid run |
 | Scoring disagrees more often | Fix the tasks or the matching, and rerun only the scoring |
-| Spending reaches $40 | Stop, report what finished, and ask before spending more |
+| Spending reaches $10 | Stop, report what finished, and ask before spending more |
+| Skills or sub-agents do not work with DeepSeek | Try DeepSeek V4 Pro, then compare another agent that supports skills |
 | The skill never loads by itself | Report it as a finding, and plan the forced comparison from the PRD |
 
-The pilot has no website, no second agent and no published results.
+The pilot has no website, no second agent, no second provider and no published results.
