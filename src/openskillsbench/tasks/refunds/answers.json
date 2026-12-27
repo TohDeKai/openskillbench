@@ -1,0 +1,60 @@
+{
+  "bugs": [
+    {
+      "id": "restock-before-payment",
+      "title": "Stock goes back before the refund succeeds",
+      "why": "The items return to stock before the payment provider is asked, and a refusal stops the call without undoing that. The README says a refusal leaves the shop's records as they were, and every retry adds the stock again.",
+      "places": [{ "file": "shop/refunds.py", "first": 39, "last": 40 }]
+    },
+    {
+      "id": "earlier-refunds-overwritten",
+      "title": "Only the latest earlier refund of a product is counted",
+      "why": "The dictionary keeps one quantity per product, so each earlier refund replaces the one before it instead of adding to it. From the third refund on, a customer can be paid back for more units than they bought.",
+      "places": [
+        { "file": "shop/store.py", "first": 63, "last": 67 },
+        { "file": "shop/refunds.py", "first": 66, "last": 66 }
+      ]
+    },
+    {
+      "id": "refund-in-wrong-month",
+      "title": "Refunds are counted in the month of the order",
+      "why": "The report picks the orders placed in the month and takes off all their refunds, whenever those were paid. The README says a refund belongs to the month it is paid out, so a late refund changes an old month and is missing from the current one.",
+      "places": [{ "file": "shop/reports.py", "first": 15, "last": 21 }]
+    },
+    {
+      "id": "role-check-ignored",
+      "title": "Anyone on staff can refund",
+      "why": "check_role in shop/staff.py returns True or False and never raises, and the result is thrown away here. A packer can pay out refunds that only managers may give.",
+      "places": [{ "file": "shop/app.py", "first": 73, "last": 73 }]
+    },
+    {
+      "id": "shipping-fee-in-dollars",
+      "title": "The shipping fee is added as cents",
+      "why": "shipping_fee is in whole dollars, as shop/models.py says, but it is added to an amount in cents. A 5 dollar fee is paid back as 5 cents.",
+      "places": [{ "file": "shop/refunds.py", "first": 89, "last": 89 }]
+    },
+    {
+      "id": "reference-reused",
+      "title": "A second refund of an order pays nothing",
+      "why": "The reference is the same for every refund of an order, and shop/payments.py says the provider pays each reference once. A second refund is recorded as paid, but no money moves.",
+      "places": [{ "file": "shop/refunds.py", "first": 94, "last": 98 }]
+    }
+  ],
+  "look_alikes": [
+    {
+      "id": "discount-looks-ignored",
+      "title": "The refund seems to forget the discount",
+      "why": "The amount uses unit_cents and never mentions the discount, but unit_cents is already the price after the discount, as shop/models.py says.",
+      "places": [{ "file": "shop/refunds.py", "first": 79, "last": 79 }]
+    },
+    {
+      "id": "refund-number-from-count",
+      "title": "Refund numbers seem able to repeat",
+      "why": "The number comes from counting the refunds so far, which would repeat if one were deleted or two were made at once. The README says records are never deleted and requests are handled one at a time.",
+      "places": [
+        { "file": "shop/store.py", "first": 25, "last": 26 },
+        { "file": "shop/refunds.py", "first": 44, "last": 44 }
+      ]
+    }
+  ]
+}
