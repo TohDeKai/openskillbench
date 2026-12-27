@@ -1,5 +1,3 @@
-"""Types shared by every module. This file imports no other module of the package."""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -14,8 +12,6 @@ SetupId = Literal["none", "a", "b"]
 
 @dataclass(frozen=True, slots=True)
 class Prices:
-    """US dollars per million tokens."""
-
     input: float
     cache_write: float
     cache_read: float
@@ -76,8 +72,6 @@ class Skill:
 
 @dataclass(frozen=True, slots=True)
 class Setup:
-    """One side of the comparison: nothing installed, or one skill."""
-
     id: SetupId
     label: str
     skill: Skill | None
@@ -96,8 +90,6 @@ class PlannedReview:
 
 @dataclass(frozen=True, slots=True)
 class Call:
-    """One model call, as the key proxy counted it."""
-
     asked_for: str
     status: int
     usage: Usage
@@ -113,8 +105,6 @@ class Outcome(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Attempt:
-    """What came back from one container. `findings` is untrusted text, or None if no file."""
-
     outcome: Outcome
     seconds: float
     transcript: bytes
@@ -148,8 +138,6 @@ class Place:
 
 @dataclass(frozen=True, slots=True)
 class Planted:
-    """A planted bug, or a harmless look-alike. Any of its places counts as a match."""
-
     id: str
     title: str
     why: str
@@ -182,8 +170,6 @@ class Match:
 
 @dataclass(frozen=True, slots=True)
 class Unmatched:
-    """A finding on no planted bug. It counts as a false alarm until a person says otherwise."""
-
     finding: Finding
     look_alike: str | None
 

@@ -1,8 +1,3 @@
-"""The review tasks, and the git repository each review starts from.
-
-A task is a folder with `task.json`, `answers.json` and two project trees, `before` and `after`.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -33,7 +28,6 @@ def load_task(task_id: str) -> Task:
 
 
 def read_task(folder: Path) -> Task:
-    """Read and check one task folder."""
     about = _read_object(folder / "task.json")
     answers = _read_object(folder / "answers.json")
     try:
@@ -55,10 +49,6 @@ def read_task(folder: Path) -> Task:
 
 
 def make_workspace(task: Task, folder: Path) -> None:
-    """Fill an empty folder with a git repository that has the change checked out.
-
-    The same task always gives the same commit hashes, whatever git settings the user has.
-    """
     folder.mkdir(parents=True, exist_ok=True)
     if any(folder.iterdir()):
         raise UserError(f"{folder} must be empty before a task is copied into it.")
@@ -81,7 +71,6 @@ def make_workspace(task: Task, folder: Path) -> None:
 
 
 def _tree_files(root: Path) -> dict[str, bytes]:
-    """Every project file by its path, without caches and hidden files that tools leave behind."""
     paths = {path.relative_to(root): path for path in root.rglob("*") if path.is_file()}
     return {
         name.as_posix(): paths[name].read_bytes()

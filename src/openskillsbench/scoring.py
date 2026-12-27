@@ -1,5 +1,3 @@
-"""Match a review's findings to the planted bugs."""
-
 from __future__ import annotations
 
 import json
@@ -19,10 +17,6 @@ _LINE = re.compile(r"\s*([0-9]{1,7})\s*(?:[-–]\s*[0-9]{1,7}\s*)?")
 
 
 def score_review(findings: str | None, task: Task) -> Score:
-    """Score the text of a findings file, or None when the review left no file.
-
-    The text comes from inside a sandbox, so it may hold anything.
-    """
     if findings is None:
         return Score((), (), readable=True)
     entries = _entries(findings)

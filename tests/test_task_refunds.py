@@ -1,9 +1,3 @@
-"""Proof that the answers of the refunds task are right.
-
-Every bug is shown twice: the code under review gives the wrong result, and the same code with only
-that bug fixed gives the right one.
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -33,8 +27,6 @@ type Edit = tuple[str, str, str]
 
 
 class Shop:
-    """The project in a folder, with one shipped order of 3 mugs and 1 tray."""
-
     def __init__(self, folder: Path, monkeypatch: pytest.MonkeyPatch, discount: int = 0) -> None:
         for name in [name for name in sys.modules if name.partition(".")[0] == "shop"]:
             del sys.modules[name]
@@ -213,7 +205,6 @@ def apply(folder: Path, edits: tuple[Edit, ...]) -> None:
 
 
 def changed_lines(folder: Path) -> dict[str, set[int]]:
-    """The added and edited lines of the change, by file."""
     lines: dict[str, set[int]] = {}
     file = ""
     for row in git(folder, "diff", "--unified=0", "main...HEAD").splitlines():
@@ -273,7 +264,6 @@ def test_the_answers_point_at_the_lines_the_fix_edits(bug: str, project: Path) -
 def test_with_all_six_fixed_everything_is_right(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The reference fix goes first, because the restock fix moves the line it edits.
     pay_with_reference = PROOFS["reference-reused"].fix[2][2]
     for bug in ("role-check-ignored", "earlier-refunds-overwritten", "refund-in-wrong-month"):
         apply(project, PROOFS[bug].fix)

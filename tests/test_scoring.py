@@ -1,5 +1,3 @@
-"""Scoring a findings file against the answers."""
-
 from __future__ import annotations
 
 import json
