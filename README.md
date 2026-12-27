@@ -7,8 +7,8 @@ This project is at the design stage. There is no working app in this repository 
 | Path | What it is |
 | --- | --- |
 | [docs/prd-v0.2.md](docs/prd-v0.2.md) | Product requirements, draft v0.2 (working title: SkillBench) |
-| [docs/pilot-plan.md](docs/pilot-plan.md) | Proposed 18-review pilot. Not approved or run yet |
-| [docs/roadmap.md](docs/roadmap.md) | Steps from the mockup to a first working version. Draft |
+| [docs/pilot-plan.md](docs/pilot-plan.md) | Earlier 18-review pilot, replaced by the MVP in the roadmap. Never run |
+| [docs/roadmap.md](docs/roadmap.md) | Phases and tasks, from a two-skill MVP to public results. Draft |
 | [PRODUCT.md](PRODUCT.md) | Who the app is for and what must stay true |
 | [DESIGN.md](DESIGN.md) | Colours, type and rules for the mockup’s look |
 | [docs/design-review.md](docs/design-review.md) | Design review of the mockup, with what has been fixed |

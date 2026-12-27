@@ -2,6 +2,8 @@
 
 Dec 22, 2026 · Kai · Updated Dec 25, 2026 to use DeepSeek
 
+> **Replaced on Dec 27, 2026** by the MVP in the [roadmap](roadmap.md), which compares two skills on one task and does not use Harbor. Nothing here needs approval any more. It is kept for the list of candidate skills and the notes on Harbor.
+
 The pilot runs 18 code reviews with DeepSeek Flash in Claude Code to show whether the approach works and what it costs. Spending stops at $10. The app is meant to work with any provider’s API key, and DeepSeek is the first one tested. It is too small to say whether a skill is good.
 
 ## Questions it answers

@@ -1,12 +1,12 @@
 # SkillBench PRD v0.2
 
-Dec 22, 2026 · Kai · Updated Dec 25, 2026 to work with any provider’s API key
+Dec 22, 2026 · Kai · Updated Dec 27, 2026 to start with a smaller MVP
 
 SkillBench is a simple app, run on the user’s own computer, that shows which public agent skill, if any, is worth installing for a given job. A user picks a type of task and the skills to compare, such as five code review skills. SkillBench runs them all, plus a no-skill baseline, on the same tasks in the real agent, with whichever model the user has an API key for, and reports accuracy, effectiveness, cost and time.
 
 ## Decisions to confirm
 
-Rows 13 and 14 are Kai’s direction. Every other row is a proposal until Kai confirms it. The rest of this document assumes the proposals hold.
+Rows 13 to 15 are Kai’s direction. Every other row is a proposal until Kai confirms it. The rest of this document assumes the proposals hold.
 
 | # | Decision | Proposal | Why |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ Rows 13 and 14 are Kai’s direction. Every other row is a proposal until Kai co
 | 3 | Skill format | Agent Skills specification only | One open format with a reference validator |
 | 4 | First agent | Claude Code, then Codex to prove the adapter design | Both run headless and support skills |
 | 5 | Execution method | The real agent CLI, never skill text pasted into an API call | Pasting skips discovery, which is where a skill can fail to load at all |
-| 6 | Execution layer | Build on Harbor if the pilot confirms it is safe; write our own only if it fails | Harbor documents isolated runs, separate scoring and pinned skills, under Apache-2.0; Skillarena has no container sandbox |
+| 6 | Execution layer | A small runner of our own on Docker for the MVP; choose between it and Harbor before writing more tasks | The MVP needs little of Harbor, whose network lock is unproven on a Mac. Harbor documents isolated runs, separate scoring and pinned skills, under Apache-2.0; Skillarena has no container sandbox |
 | 7 | First task pack | Code review only, 20 tasks | Missed bugs and false alarms can be counted, and depth in one area gives a usable verdict |
 | 8 | Benchmark contributions | Curated at launch, open by pull request after the first pack is stable | Weak tasks would damage trust early |
 | 9 | Result verification | A user’s own results are marked self-saved; only results the maintainers re-ran are marked verified and enter the gallery | A submitted report cannot prove that a run happened |
@@ -24,6 +24,7 @@ Rows 13 and 14 are Kai’s direction. Every other row is a proposal until Kai co
 | 12 | Licence | Apache-2.0 for the engine and tasks | Matches Harbor and SkillsBench, so work can be shared |
 | 13 | Interface | A locally hosted web app with saved results and a gallery of verified ones; the CLI runs the same engine | Kai’s direction on 22 December 2026: a simpler experience than SkillzBench |
 | 14 | Models | Any model the user has an API key for, if the agent can reach its provider; one model per experiment | Kai’s direction on 25 December 2026: the app is model agnostic |
+| 15 | MVP | Two skills compared on one task, showing how effective each is and what it costs | Kai’s direction on 27 December 2026. The [roadmap](roadmap.md) sets out the phases and tasks |
 
 ## Problem and positioning
 
@@ -112,7 +113,7 @@ Each task is a code change with known, planted defects, or a clean change with n
 | What does it cost? | Tokens and estimated spend per review |
 | How long does it take? | Minutes per review |
 
-A trial passes when it finds every serious defect and stays within the task’s limit on false findings. Unmatched findings from the pilot are read by a person, because some may be real defects nobody planted.
+A trial passes when it finds every serious defect and stays within the task’s limit on false findings. Unmatched findings from the MVP are read by a person, because some may be real defects nobody planted.
 
 ### How the result is stated
 
@@ -141,12 +142,12 @@ A gain of 17 points is close to the [16.6-point average in SkillsBench](https://
 
 The CLI therefore has two modes. **Quick** (5 tasks × 3 runs) helps authors debug and prints no verdict. **Standard** (20 tasks × 5 runs) prints a verdict and is the minimum for publishing. Each extra skill adds 100 trials, because all skills share one baseline.
 
-The simulation used pass or fail tasks with widely varied difficulty, an effect that varied by 10 points between tasks, and 1,500 simulated experiments per cell. Rerun it with real variance after the pilot.
+The simulation used pass or fail tasks with widely varied difficulty, an effect that varied by 10 points between tasks, and 1,500 simulated experiments per cell. Rerun it with real variance once five tasks have been run.
 
 ### Keeping the comparison fair
 
 - Every task has a reference solution that passes and a known bad solution that fails.
-- Tasks the baseline always passes or always fails in the pilot are fixed or replaced.
+- Tasks the baseline always passes or always fails in trial runs are fixed or replaced.
 - A pack can be too easy for one model and too hard for another. The report says when the baseline passed or failed every task, because skills then have little room to show a difference.
 - Skills are scanned for task names, test details or solutions before a published run.
 - Skills are also compared with each other, using the same interval method. A pair whose interval includes zero is shown as tied, and the report says how many skills were compared.
@@ -245,8 +246,8 @@ scores
 | Part | Choice |
 | --- | --- |
 | Engine and CLI | Python |
-| Containers and trials | [Harbor](https://github.com/harbor-framework/harbor), subject to the pilot |
-| Task format | [Harbor’s task folders](https://docs.harborframework.com/tasks/overview) plus our pack metadata |
+| Containers and trials | A small Docker runner for the MVP, then that or [Harbor](https://github.com/harbor-framework/harbor) |
+| Task format | Set with the runner. [Harbor’s task folders](https://docs.harborframework.com/tasks/overview) plus our pack metadata if we choose Harbor |
 | Code review checks | Python scripts that match findings to known defects; Playwright arrives with the frontend pack |
 | Local app | Web app served from the user’s computer; framework set in the app design |
 | Backend and database | Local only, with a small database in Docker for saved results; nothing hosted |
@@ -257,9 +258,9 @@ The adapter must not use Claude Code’s `--bare` mode. That mode gives clean ru
 
 Claude Code can use any address that speaks Anthropic’s API format, and [DeepSeek documents this setup](https://api-docs.deepseek.com/quick_start/agent_integrations/claude_code). It is not guaranteed for every model: Anthropic [does not support non-Claude models](https://code.claude.com/docs/en/llm-gateway) in Claude Code, and OpenRouter [guarantees it only for Claude models served by Anthropic](https://openrouter.ai/docs/guides/coding-agents/claude-code-integration). The app therefore labels each provider tested or untested.
 
-### Runner spike
+### Harbor check
 
-Harbor’s documentation suggests the first four answers are yes. The pilot has to confirm all five:
+The MVP does not use Harbor. Before moving to it, all five answers must be yes. Its documentation suggests the first four are, but nothing has been tested. The MVP answers the fifth with its own runner:
 
 - [ ] Can a skill be installed for one arm and left out of another without changing the task?
 - [ ] Can model calls go through our key proxy, with no real key in the container?
@@ -273,8 +274,8 @@ Each milestone ends at a gate. Missing a gate means changing the plan, not movin
 
 | Milestone | Delivers | Gate |
 | --- | --- | --- |
-| M0: Prove the approach | Runner spike, 3 tasks, one skill, real cost per trial | One runner passes the spike or we choose to write our own, at least 5 rival public code review skills exist, and a standard run is affordable |
-| M1: Working local app | Engine and CLI, then the app to choose, run, view and save, with 5 tasks | A new user gets a quick report within 30 minutes of installing, excluding run time |
+| M0: MVP | Two skills and a baseline compared on one task from one command, with effectiveness and real cost | Kai can say how many bugs each skill found compared with no skill and what each review cost, a hand check agrees with the scores, and the sandbox passes its safety test |
+| M1: Working local app | The app to choose, run, view and save, with 5 tasks | A new user gets a quick report within 30 minutes of installing, excluding run time |
 | M2: First verdict | 20 tasks, statistics, manifest, and the first verified comparison of at least 3 skills in the gallery | A second person reproduces it with overlapping intervals |
 | M3: Results site | Static site, submissions by pull request, Codex adapter | Codex works without engine changes; 5 outside submissions |
 | M4: Community | Second pack, contributed tasks, rankings, LLM judge | Set after M3 |
@@ -317,7 +318,7 @@ The cost of a trial is still unknown and depends on the model. These rough estim
 | Run | Trials | DeepSeek Flash | DeepSeek V4 Pro | Claude Opus 5.6 |
 | --- | --- | --- | --- | --- |
 | One review | 1 | $0.02 to $0.08 | $0.10 to $0.38 | $0.45 to $1.60 |
-| M0 pilot: 3 tasks, baseline and 1 skill, 3 runs | 18 | $0.40 to $1.50 | $2 to $7 | $8 to $29 |
+| MVP comparison: 1 task, baseline and 2 skills, 5 runs | 15 | $0.35 to $1.25 | $1.50 to $6 | $6 to $24 |
 | Quick: 5 tasks, baseline and 5 skills, 3 runs | 90 | $2 to $7 | $9 to $34 | $39 to $144 |
 | Standard: 20 tasks, baseline and 1 skill, 5 runs | 200 | $5 to $17 | $21 to $75 | $86 to $320 |
 | Standard: 20 tasks, baseline and 5 skills, 5 runs | 600 | $14 to $50 | $62 to $226 | $260 to $960 |
