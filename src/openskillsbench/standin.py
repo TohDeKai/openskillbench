@@ -103,7 +103,7 @@ def _plan(task: Task, skill: str, chance: random.Random) -> _Review:
     findings = json.dumps(_draw_findings(task, rate, chance), indent=2)
     steps = (
         *([("Skill", {"skill": skill})] if loads_skill else []),
-        ("Bash", {"command": "git diff main...HEAD", "description": "Show the change"}),
+        ("Bash", {"command": "git diff HEAD", "description": "Show the change"}),
         ("Write", {"file_path": "/work/findings.json", "content": findings}),
     )
     effort = 1.6 if loads_skill else 1.0

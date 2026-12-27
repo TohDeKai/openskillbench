@@ -17,7 +17,7 @@ The stand-in is a made-up model. It needs no key and spends nothing. The first r
 ## Compare your own skills
 
 1. Copy `examples/deepseek.toml` and open the copy.
-2. Under `skills`, put the paths of two skill folders. Both must be code review skills, because the only task is a code review.
+2. Under `skills`, put the paths of two skill folders. Both must be code review skills that can review uncommitted changes, because that is the only task. A skill that needs GitHub or a pull request cannot do its work in the sandbox.
 3. Check the provider's address, the model name, the prices and the limits.
 4. Put your API key in the environment variable that the file names. This command keeps the key out of your shell history:
 

@@ -20,11 +20,13 @@ def copy(tmp_path: Path) -> Path:
     return folder
 
 
-def commits(folder: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", "log", "--all", "--format=%H"], cwd=folder, check=True, capture_output=True
-    )
-    return done.stdout.decode().split()
+def git(folder: Path, *arguments: str) -> str:
+    done = subprocess.run(["git", *arguments], cwd=folder, check=True, capture_output=True)
+    return done.stdout.decode().strip()
+
+
+def recorded(folder: Path) -> tuple[str, str]:
+    return git(folder, "log", "--all", "--format=%H"), git(folder, "write-tree")
 
 
 def change_answers(folder: Path, change: Callable[[dict[str, Any]], object]) -> None:
@@ -109,22 +111,27 @@ def test_caches_change_neither_the_fingerprint_nor_the_workspace(
     make_workspace(read_task(copy), tmp_path / "used")
 
     assert read_task(copy).fingerprint == original
-    assert commits(tmp_path / "used") == commits(tmp_path / "clean")
+    assert recorded(tmp_path / "used") == recorded(tmp_path / "clean")
 
 
-def test_the_workspace_has_the_change_checked_out_on_its_branch(tmp_path: Path) -> None:
-    make_workspace(load_task("refunds"), tmp_path / "work")
+def test_the_workspace_holds_the_whole_change_uncommitted(copy: Path, tmp_path: Path) -> None:
+    (copy / "before/shop/old.py").write_text("print('gone after the change')\n")
+    work = tmp_path / "work"
 
-    def git(*arguments: str) -> str:
-        command = ["git", *arguments]
-        done = subprocess.run(command, cwd=tmp_path / "work", check=True, capture_output=True)
-        return done.stdout.decode().strip()
+    make_workspace(read_task(copy), work)
 
-    assert git("branch", "--show-current") == "refunds"
-    assert git("branch", "--format=%(refname:short)").split() == ["main", "refunds"]
-    assert git("rev-list", "--count", "main..refunds") == "1"
-    assert git("status", "--porcelain") == ""
-    assert (tmp_path / "work/shop/refunds.py").is_file()
+    assert git(work, "branch", "--format=%(refname:short)") == "main"
+    assert git(work, "rev-list", "--count", "HEAD") == "1"
+    assert git(work, "diff", "--name-status", "HEAD").split("\n") == [
+        "M\tREADME.md",
+        "M\tshop/app.py",
+        "D\tshop/old.py",
+        "A\tshop/refunds.py",
+        "M\tshop/reports.py",
+        "M\tshop/store.py",
+        "A\ttests/test_refunds.py",
+    ]
+    assert not (work / "shop/old.py").exists()
 
 
 def test_the_users_git_settings_have_no_effect(
@@ -148,7 +155,7 @@ def test_the_users_git_settings_have_no_effect(
 
     make_workspace(load_task("refunds"), tmp_path / "work")
 
-    assert commits(tmp_path / "work") == commits(tmp_path / "plain")
+    assert recorded(tmp_path / "work") == recorded(tmp_path / "plain")
     blocked = subprocess.run(["git", "commit", "--allow-empty", "-m", "x"], cwd=tmp_path / "work")
     assert blocked.returncode != 0
 

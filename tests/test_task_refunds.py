@@ -207,13 +207,22 @@ def apply(folder: Path, edits: tuple[Edit, ...]) -> None:
 def changed_lines(folder: Path) -> dict[str, set[int]]:
     lines: dict[str, set[int]] = {}
     file = ""
-    for row in git(folder, "diff", "--unified=0", "main...HEAD").splitlines():
+    for row in git(folder, "diff", "--unified=0", "HEAD").splitlines():
         if row.startswith("+++ b/"):
             file = row.removeprefix("+++ b/")
         elif match := re.match(r"@@ .* \+(\d+)(?:,(\d+))? @@", row):
             first, count = int(match[1]), int(match[2] or 1)
             lines.setdefault(file, set()).update(range(first, first + count))
     return lines
+
+
+def test_the_command_in_the_instructions_shows_the_whole_change(project: Path) -> None:
+    commands = re.findall(r"`git ([^`]+)`", TASK.prompt)
+
+    assert len(commands) == 1
+    shown = git(project, *commands[0].split())
+    assert set(re.findall(r"^\+\+\+ b/(.+)$", shown, re.MULTILINE)) == set(changed_lines(project))
+    assert "shop/refunds.py" in shown
 
 
 def span(place: Place) -> set[int]:
@@ -332,16 +341,18 @@ def test_every_name_in_an_explanation_is_in_the_project(item: Any, project: Path
 def test_the_projects_own_tests_pass_before_and_after(project: Path) -> None:
     assert "Ran 8 tests" in run_project_tests(project)
 
-    git(project, "checkout", "--quiet", "main")
+    git(project, "reset", "--quiet", "--hard", "HEAD")
 
     assert "Ran 4 tests" in run_project_tests(project)
 
 
 def test_nothing_in_the_workspace_gives_the_answers_away(project: Path) -> None:
-    history = git(project, "log", "--all", "--patch", "--name-only", "--format=%B")
-    everything = history + git(project, "log", "--all", "--patch", "--format=%B")
+    history = git(project, "log", "--all", "--patch", "--format=%B")
+    change = git(project, "diff", "HEAD")
+    everything = history + change
 
-    assert "shop/refunds.py" in history
+    assert "shop/orders.py" in history
+    assert "shop/refunds.py" in change
     assert "json" not in everything
     for item in TASK.bugs + TASK.look_alikes:
         for secret in (item.id, item.title, item.why):

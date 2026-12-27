@@ -25,6 +25,12 @@ There is no database and no progress file. A review is finished when its `review
 
 One long-lived proxy with a shared database was the other option. It would have needed cleanup and locking between reviews, and one leak would have affected them all.
 
+## The change under review is not committed
+
+The task commits the project as it was and leaves the change staged. Some review skills look only at uncommitted changes and stop when there are none. With the change committed on a branch, such a skill would score badly because of the setup, not because of its reviews.
+
+The change is staged because `git diff HEAD` leaves out new files that are not. A skill that runs plain `git diff` sees nothing, so the task's instructions name the command to use.
+
 ## Known limits
 
 - **One call can pass the limit.** DeepSeek says that it may raise `max_tokens` for Claude Code. That call can then cost more than the proxy set aside. The next call is refused.

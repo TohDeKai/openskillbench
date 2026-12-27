@@ -13,10 +13,8 @@ from openskillsbench.model import Place, Planted, Task, UserError
 TASKS_FOLDER = Path(__file__).parent
 MIN_LINES_BETWEEN_BUGS = 4
 
-_COMMITS = (
-    ("main", "before", "Add the order service", "2026-03-02T09:00:00+00:00"),
-    ("refunds", "after", "Add refunds for shipped orders", "2026-03-09T15:30:00+00:00"),
-)
+_COMMIT_MESSAGE = "Add the order service"
+_COMMIT_DATE = "2026-03-02T09:00:00+00:00"
 _AUTHOR = ("Sam Rivera", "sam@example.com")
 
 
@@ -53,21 +51,22 @@ def make_workspace(task: Task, folder: Path) -> None:
     if any(folder.iterdir()):
         raise UserError(f"{folder} must be empty before a task is copied into it.")
     _git(folder, "init", "--quiet", "--template=", "--object-format=sha1", "--initial-branch=main")
-    present: dict[str, bytes] = {}
-    for branch, tree, message, date in _COMMITS:
-        if branch != "main":
-            _git(folder, "checkout", "--quiet", "-b", branch)
-        files = _tree_files(task.folder / tree)
-        for name in present.keys() - files.keys():
-            (folder / name).unlink()
-        for name, content in files.items():
-            target = folder / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
-            target.chmod(0o644)
-        present = files
-        _git(folder, "add", "--all", "--force")
-        _git(folder, "commit", "--quiet", "--message", message, date=date)
+    before, after = (_tree_files(task.folder / tree) for tree in ("before", "after"))
+    _stage(folder, before)
+    _git(folder, "commit", "--quiet", "--message", _COMMIT_MESSAGE, date=_COMMIT_DATE)
+    for name in before.keys() - after.keys():
+        (folder / name).unlink()
+    # The change stays staged because `git diff HEAD` leaves out new files that are not.
+    _stage(folder, after)
+
+
+def _stage(folder: Path, files: dict[str, bytes]) -> None:
+    for name, content in files.items():
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        target.chmod(0o644)
+    _git(folder, "add", "--all", "--force")
 
 
 def _tree_files(root: Path) -> dict[str, bytes]:

@@ -19,13 +19,13 @@ The app stays model agnostic throughout: any provider with an address in Anthrop
 
 ## Where things stand
 
-Phases 1 and 2 are built, and both gates pass on Kai’s Mac. The [README](../README.md) shows how to run a comparison on the free stand-in model. No paid provider has been tried yet. Phase 3 waits for two decisions from Kai.
+Phases 1 and 2 are built, and both gates pass on Kai’s Mac. The [README](../README.md) shows how to run a comparison on the free stand-in model. No paid provider has been tried yet. Phase 3 has its two skills, and waits for a DeepSeek key and approval of the $5 limit.
 
 | | Phase | Outcome | Status | API spend on DeepSeek Flash | Claude’s build time |
 | --- | --- | --- | --- | --- | --- |
 | **Now: MVP** | 1. Safe runner | Claude Code reviews code in a sealed container | Done | None | 20 to 40 minutes |
 | | 2. Task, scoring and results | One command runs a full comparison on a stand-in model | Done | None | 20 to 40 minutes |
-| | 3. Real comparison | Your two skills, measured | Blocked: needs skills and a key | $0.50 to $1.80, capped at $5 | Under 15 minutes |
+| | 3. Real comparison | Your two skills, measured | Blocked: needs a key and the $5 approval | $0.50 to $1.80, capped at $5 | Under 15 minutes |
 | **Next** | 4. App | The same comparison without the command line | Not started | $2.50 to $9 | 2 to 3 hours |
 | **Later** | 5. Verdicts | “Better”, “worse” or “no clear difference”, from 20 tasks | Not started | $9 to $33 for each three-skill comparison | Set after phase 4 |
 | | 6. Sharing | Public results that others can repeat | Not started | Set later | Set later |
@@ -155,7 +155,6 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 
 | Decision | Needed before | Recommendation |
 | --- | --- | --- |
-| Which two skills? Both must be for code review, or the task will not suit them | Task 3.1 | The two you are really choosing between. Otherwise `code-review` (mattpocock/skills) and `code-review-excellence` (wshobson/agents), once their files are checked |
 | Approve a $5 limit and create a DeepSeek key for this | Task 3.1 | Approve. The phase 1 safety test passes |
 | Make the repository private? It is public, along with the PRD’s note that authors will not be warned about poor results | Now | Private until the MVP is done |
 | The most a quick check and a full run may cost | Task 3.2 | Set both before seeing real costs, so the results cannot sway them |
@@ -181,4 +180,6 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 - **Harbor is no longer needed first.** That removes the least certain step from the start.
 - **Moved to phase 4:** the app screens, GitHub links, provider screens and tasks two to five.
 - **Phases 1 and 2 are built.** Claude Code’s own built-in skills stay on in every setup, because that is what users have. The results page counts how often they were used.
+- **The two skills are chosen:** `code-review` from ECC and `review-agent` from Codex. Both load in the sandbox on the free stand-in model. ECC’s is a command, so it runs as a copy with a skill name added.
+- **The task’s change is now uncommitted.** ECC’s `code-review` looks only at uncommitted changes, and would have found nothing to review on a branch. The bugs, the answers and the scoring are the same.
 - **Kept:** the no-skill comparison, sealed containers, the spending limit, resume and the choice of provider.
