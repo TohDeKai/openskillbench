@@ -1,0 +1,30 @@
+# Compares the two example skills on DeepSeek. Copy this file and change what you need.
+
+# Two different skill folders, relative to this file.
+skills = ["skills/careful-review", "skills/quick-review"]
+# How many times each skill, and no skill, reviews the task.
+runs = 5
+task = "refunds"
+
+[model]
+address = "https://api.deepseek.com/anthropic"
+name = "deepseek-flash"
+# The NAME of the environment variable that holds your key. Never paste the key here.
+key = "DEEPSEEK_API_KEY"
+# How the key is sent: "x-api-key" or "bearer".
+send_key_as = "x-api-key"
+
+# US dollars per million tokens. These are DeepSeek's peak prices.
+[prices]
+input = 0.30
+cache_write = 0.30
+cache_read = 0.006
+output = 1.20
+
+[limits]
+# The most the whole comparison may spend, in US dollars.
+total = 5.00
+# The most one review may spend. A review that reaches it is stopped.
+per_review = 0.50
+# The longest one review may take.
+minutes = 15
