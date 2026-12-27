@@ -19,12 +19,12 @@ The app stays model agnostic throughout: any provider with an address in Anthrop
 
 ## Where things stand
 
-The PRD and mockup are done, and no app code exists yet. Docker is installed and running on Kai’s Mac. Phases 1 and 2 cost nothing and can start now. Phase 3 waits for two decisions from Kai.
+Phases 1 and 2 are built, and both gates pass on Kai’s Mac. The [README](../README.md) shows how to run a comparison on the free stand-in model. No paid provider has been tried yet. Phase 3 waits for two decisions from Kai.
 
 | | Phase | Outcome | Status | API spend on DeepSeek Flash | Claude’s build time |
 | --- | --- | --- | --- | --- | --- |
-| **Now: MVP** | 1. Safe runner | Claude Code reviews code in a sealed container | Not started | None | 20 to 40 minutes |
-| | 2. Task, scoring and results | One command runs a full comparison on a stand-in model | Not started | None | 20 to 40 minutes |
+| **Now: MVP** | 1. Safe runner | Claude Code reviews code in a sealed container | Done | None | 20 to 40 minutes |
+| | 2. Task, scoring and results | One command runs a full comparison on a stand-in model | Done | None | 20 to 40 minutes |
 | | 3. Real comparison | Your two skills, measured | Blocked: needs skills and a key | $0.50 to $1.80, capped at $5 | Under 15 minutes |
 | **Next** | 4. App | The same comparison without the command line | Not started | $2.50 to $9 | 2 to 3 hours |
 | **Later** | 5. Verdicts | “Better”, “worse” or “no clear difference”, from 20 tasks | Not started | $9 to $33 for each three-skill comparison | Set after phase 4 |
@@ -69,7 +69,7 @@ The percentages come from a simulation of this design, not from real reviews. Ph
 
 ### Phase 1: Safe runner
 
-Free. Everything here uses a stand-in model and a fake key.
+**Done on 27 December.** Free. Everything here uses a stand-in model and a fake key.
 
 | Task | Done when | Owner | Needs | PRD |
 | --- | --- | --- | --- | --- |
@@ -81,9 +81,11 @@ Free. Everything here uses a stand-in model and a fake key.
 
 **Gate:** from inside the container, the key cannot be found, and nothing but the key proxy can be reached: no website, and no other service on this Mac. Each setup sees only its own skill, and the spending limit stops a run.
 
+**Result:** passed. `tests/test_safety.py` checks each point with real containers and the real Claude Code. Run it again after any change to the runner or to Docker.
+
 ### Phase 2: Task, scoring and results
 
-Free. Tasks 2.1 to 2.3 can run alongside phase 1.
+**Done on 27 December.** Free.
 
 | Task | Done when | Owner | Needs | PRD |
 | --- | --- | --- | --- | --- |
@@ -94,6 +96,8 @@ Free. Tasks 2.1 to 2.3 can run alongside phase 1.
 | 2.5 Results page | It shows the table above and every review behind it with its tokens, applies the 1.5-bug rule, and saves the raw data | Claude | 2.4 | FR-017 to FR-019, FR-028 |
 
 **Gate:** a full comparison runs on the stand-in model. Stopping it halfway and starting again repeats no finished review.
+
+**Result:** passed. A comparison was killed after 6 of 15 reviews. Starting it again did the other 9 and left the first 6 unchanged.
 
 ### Phase 3: Real comparison
 
@@ -152,7 +156,7 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 | Decision | Needed before | Recommendation |
 | --- | --- | --- |
 | Which two skills? Both must be for code review, or the task will not suit them | Task 3.1 | The two you are really choosing between. Otherwise `code-review` (mattpocock/skills) and `code-review-excellence` (wshobson/agents), once their files are checked |
-| Approve a $5 limit and create a DeepSeek key for this | Task 3.1 | Approve once the phase 1 safety test passes |
+| Approve a $5 limit and create a DeepSeek key for this | Task 3.1 | Approve. The phase 1 safety test passes |
 | Make the repository private? It is public, along with the PRD’s note that authors will not be warned about poor results | Now | Private until the MVP is done |
 | The most a quick check and a full run may cost | Task 3.2 | Set both before seeing real costs, so the results cannot sway them |
 | Where saved results live. The PRD says a database in Docker | Task 4.7 | A single SQLite file, so results open when Docker is off |
@@ -166,7 +170,8 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 | Skills or sub-agents misbehave on a model that is not Claude, which Anthropic [does not support](https://code.claude.com/docs/en/llm-gateway) | Task 3.2 fails | Try DeepSeek V4 Pro, then another provider. Only the settings file changes |
 | The task is too easy or too hard to separate the skills | With no skill, the agent averages more than 4 bugs, or fewer than 2 | Change the task in 3.3, before paying for the comparison |
 | The script misses valid findings, or the agent finds a real bug nobody planted | Unmatched findings that look right in 3.5 | Fix the matching or the answers, and rescore the saved reviews for free |
-| The container can still reach the internet or this Mac | Task 1.5 fails | Fix it before any paid run. No real key is used until it passes |
+| The container can still reach the internet or this Mac | The safety test fails. It passes today, but a Docker update could change that | Fix it before any paid run |
+| One model call passes the spending limit. DeepSeek may raise the output limit that the estimate relies on | In 3.2, a call costs more than was set aside | The next call is refused, so the excess is one call. A small prepaid balance at the provider works as a second limit |
 | Reviews cost more than people will pay | Task 3.2 costs well over $0.08 a review | Try a cheaper model before starting phase 4 |
 
 ## What changed on 27 December
@@ -175,4 +180,5 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 - **The pilot is folded in.** Its safety test, first paid review and hand check are now tasks 1.5, 3.2 and 3.5. The [pilot plan](pilot-plan.md) is kept for its list of candidate skills.
 - **Harbor is no longer needed first.** That removes the least certain step from the start.
 - **Moved to phase 4:** the app screens, GitHub links, provider screens and tasks two to five.
+- **Phases 1 and 2 are built.** Claude Code’s own built-in skills stay on in every setup, because that is what users have. The results page counts how often they were used.
 - **Kept:** the no-skill comparison, sealed containers, the spending limit, resume and the choice of provider.
