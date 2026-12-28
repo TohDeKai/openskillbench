@@ -6,6 +6,7 @@ from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -18,7 +19,7 @@ from containers import (
     wait_for,
 )
 
-from openskillsbench import sandbox
+from openskillsbench import sandbox, standin
 from openskillsbench.model import (
     Attempt,
     Call,
@@ -33,7 +34,7 @@ from openskillsbench.model import (
     Task,
     UserError,
 )
-from openskillsbench.skills import check_skill
+from openskillsbench.skills import check_skill, fingerprint
 from openskillsbench.standin import stand_in
 
 pytestmark = pytest.mark.docker
@@ -97,6 +98,7 @@ def review(run_id: str, task: Task, model: tuple[Model, str]) -> ReviewRequest:
         review_id="01-none-1",
         workspace=task.folder,
         prompt=task.prompt,
+        answer_file="findings.json",
         skill=None,
         model=model[0],
         key=model[1],
@@ -202,16 +204,51 @@ def test_each_setup_sees_only_its_own_skill(review: ReviewRequest, tmp_path: Pat
         for setup, skill in (("none", None), ("a", a), ("b", b))
     ]
 
+    calls: dict[str, list[Call]] = {request.review_id: [] for request in requests}
+
     with ThreadPoolExecutor() as pool:
-        attempts = list(pool.map(lambda request: sandbox.run_review(request, ignore), requests))
+        attempts = list(
+            pool.map(lambda it: sandbox.run_review(it, calls[it.review_id].append), requests)
+        )
 
     assert [attempt.outcome for attempt in attempts] == [Outcome.FINISHED] * 3
     none, with_a, with_b = map(installed_skills, attempts)
     assert not {"alpha-review", "beta-review"} & none
     assert with_a - none == {"alpha-review"}
     assert with_b - none == {"beta-review"}
-    loaded = [b'"input":{"skill":"' in attempt.transcript for attempt in attempts]
-    assert loaded == [False, True, True]
+    assert [{call.has_skill for call in made} for made in calls.values()] == [
+        {False},
+        {True},
+        {True},
+    ]
+
+
+@pytest.mark.parametrize("name", ["code-review", "dataviz", "compact"])
+def test_a_skill_with_the_name_of_something_built_in_is_loaded(
+    review: ReviewRequest, tmp_path: Path, name: str
+) -> None:
+    calls: list[Call] = []
+
+    attempt = sandbox.run_review(replace(review, skill=write_skill(tmp_path, name)), calls.append)
+
+    assert attempt.outcome is Outcome.FINISHED
+    assert attempt.answer is not None
+    assert all(call.has_skill for call in calls)
+
+
+def test_a_review_that_never_asks_the_model_is_an_error(
+    review: ReviewRequest, tmp_path: Path
+) -> None:
+    folder = write_skill(tmp_path, "not-by-name").folder
+    text = (folder / "SKILL.md").read_text()
+    (folder / "SKILL.md").write_text(text.replace("---\n", "---\nuser-invocable: false\n", 1))
+    skill = Skill("not-by-name", folder, fingerprint(folder))
+
+    attempt = sandbox.run_review(replace(review, skill=skill), ignore)
+
+    assert attempt.outcome is Outcome.ERROR
+    assert "never asked the model" in attempt.detail
+    assert "can only be invoked by Claude" in attempt.detail
 
 
 def test_the_key_is_in_nothing_a_review_leaves_or_shows(review: ReviewRequest) -> None:
@@ -224,10 +261,10 @@ def test_the_key_is_in_nothing_a_review_leaves_or_shows(review: ReviewRequest) -
     attempt = sandbox.run_review(review, look)
 
     assert attempt.outcome is Outcome.FINISHED, attempt.detail
-    assert attempt.findings is not None
+    assert attempt.answer is not None
     assert "ANTHROPIC_AUTH_TOKEN" in shown[-1]
     assert '"event": "call"' in shown[-1]
-    everything = "".join(shown) + attempt.transcript.decode() + attempt.findings + attempt.detail
+    everything = "".join(shown) + attempt.transcript.decode() + attempt.answer + attempt.detail
     assert review.key not in everything
 
 
@@ -253,7 +290,28 @@ def test_the_time_limit_stops_a_review_and_keeps_its_work(review: ReviewRequest)
 
     assert attempt.outcome is Outcome.TIME_LIMIT
     assert 3 <= attempt.seconds < 10
-    assert (attempt.transcript, attempt.findings) == (b"started\n", "[]\n")
+    assert (attempt.transcript, attempt.answer) == (b"started\n", "[]\n")
+
+
+def test_answers_that_are_always_too_long_are_a_limit_and_not_an_error(
+    review: ReviewRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    whole = standin._events
+
+    def cut_off(*arguments: Any) -> list[dict[str, Any]]:
+        events = whole(*arguments)
+        ending = {"stop_reason": "max_tokens"}
+        return [
+            e | {"delta": e["delta"] | ending} if e["type"] == "message_delta" else e
+            for e in events
+        ]
+
+    monkeypatch.setattr(standin, "_events", cut_off)
+
+    attempt = sandbox.run_review(review, ignore)
+
+    assert attempt.outcome is Outcome.LENGTH_LIMIT
+    assert "output token maximum" in attempt.detail
 
 
 def test_a_refused_key_is_an_error_that_says_so(review: ReviewRequest) -> None:
@@ -276,7 +334,7 @@ def test_only_a_regular_findings_file_comes_back(review: ReviewRequest) -> None:
     }
 
     def run(case: str) -> str | None:
-        return probe(replace(review, review_id=case), ("bash", "-c", found[case])).findings
+        return probe(replace(review, review_id=case), ("bash", "-c", found[case])).answer
 
     with ThreadPoolExecutor() as pool:
         results = dict(zip(found, pool.map(run, found), strict=True))

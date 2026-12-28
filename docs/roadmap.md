@@ -1,6 +1,6 @@
 # Roadmap
 
-27 December 2026 · Draft
+28 December 2026 · Draft
 
 This starts with a small MVP and grows it into the app in the [PRD](prd-v0.2.md). FR numbers refer to the PRD, and F and T numbers to the [design review](design-review.md).
 
@@ -19,13 +19,13 @@ The app stays model agnostic throughout: any provider with an address in Anthrop
 
 ## Where things stand
 
-Phases 1 and 2 are built, and both gates pass on Kai’s Mac. The [README](../README.md) shows how to run a comparison on the free stand-in model. No paid provider has been tried yet. Phase 3 has its two skills, and waits for a DeepSeek key and approval of the $5 limit.
+Phases 1 and 2 are built, and both gates pass on Kai’s Mac. Phase 3 has started. Kai ran the first paid test on DeepSeek: one review for each setup, $0.03 in total. It showed two problems. Neither skill loaded, and every setup found all six bugs. Skills are now started by name, which is tested only on the free stand-in model. The bugs were made harder, but five more reviews without a skill still found 5.8 of 6, for $0.11. A larger task with 18 possible bugs did not help: five reviews without a skill found 17.4 of 18, for $0.36. So there are no six bugs to keep, and task 3.3c is dropped. Kai chose another kind of task instead: hard programming problems, judged by running the program. It is built and tested on the free stand-in model. The next step is to measure how many of the 73 problems DeepSeek Flash solves without a skill.
 
 | | Phase | Outcome | Status | API spend on DeepSeek Flash | Claude’s build time |
 | --- | --- | --- | --- | --- | --- |
 | **Now: MVP** | 1. Safe runner | Claude Code reviews code in a sealed container | Done | None | 20 to 40 minutes |
 | | 2. Task, scoring and results | One command runs a full comparison on a stand-in model | Done | None | 20 to 40 minutes |
-| | 3. Real comparison | Your two skills, measured | Blocked: needs a key and the $5 approval | $0.50 to $1.80, capped at $5 | Under 15 minutes |
+| | 3. Real comparison | Your two skills, measured | In progress: the programming problems are ready to be measured | $1 to $5.50 to measure, then about $2.50 to $13.50 to compare. Both are guesses | Under 15 minutes |
 | **Next** | 4. App | The same comparison without the command line | Not started | $2.50 to $9 | 2 to 3 hours |
 | **Later** | 5. Verdicts | “Better”, “worse” or “no clear difference”, from 20 tasks | Not started | $9 to $33 for each three-skill comparison | Set after phase 4 |
 | | 6. Sharing | Public results that others can repeat | Not started | Set later | Set later |
@@ -43,7 +43,7 @@ You name two skill folders and start one command. It shows the estimated cost an
 | **Effectiveness:** bugs found, out of 6 | 2.8 | 4.8 | 3.2 |
 | Lowest and highest run | 2 to 4 | 4 to 5 | 2 to 4 |
 | False alarms per review | 0.6 | 1.8 | 0.4 |
-| Runs where the skill loaded | – | 5 of 5 | 4 of 5 |
+| Runs where the skill loaded | – | 5 of 5 | 5 of 5 |
 | **Cost** per review | $0.04 | $0.07 | $0.05 |
 | Cost per bug found | $0.014 | $0.015 | $0.016 |
 | Time per review | 3 min | 6 min | 4 min |
@@ -63,7 +63,7 @@ You name two skill folders and start one command. It shows the estimated cost an
 
 The percentages come from a simulation of this design, not from real reviews. Phase 3 shows whether real skills vary as much.
 
-**What it cannot tell you:** whether a skill is better in general. The result covers one task on one model.
+**What it cannot tell you:** whether a skill is better in general, because the result covers one task on one model. It also cannot tell you whether Claude Code would choose the skill by itself, because each skill is started by name.
 
 ## MVP tasks
 
@@ -89,7 +89,7 @@ The percentages come from a simulation of this design, not from real reviews. Ph
 
 | Task | Done when | Owner | Needs | PRD |
 | --- | --- | --- | --- | --- |
-| 2.1 Write the task | A small Python change has six planted bugs, some visible in the change and some only by reading another file, plus two harmless look-alikes to tempt false alarms | Claude | – | FR-031 |
+| 2.1 Write the task | A small Python change has six planted bugs, one visible in the change and five only by reading another file, plus two harmless look-alikes to tempt false alarms | Claude | – | FR-031 |
 | 2.2 Score a review | Once the container has stopped, a script outside it matches each finding to a planted bug by file and line, and lists anything it cannot match. The answers never enter the container | Claude | 2.1 | FR-013, FR-015 |
 | 2.3 Test the scoring | A perfect review scores 6 with no false alarms, an empty one scores 0, a wrong one counts as false alarms, and scoring twice gives the same answer | Claude | 2.2 | FR-013, FR-031 |
 | 2.4 `compare` command | It shows the estimate, asks, runs all 15 reviews shuffled, and saves each one as it finishes | Claude | Phase 1, 2.3 | FR-008 to FR-010, FR-029, FR-030 |
@@ -105,14 +105,18 @@ Costs money. Every step counts towards the $5 limit.
 
 | Task | Done when | Owner | Needs | Reviews |
 | --- | --- | --- | --- | --- |
-| 3.1 Choose and connect | Two skills are chosen, a DeepSeek key is set in the terminal, and the $5 limit is approved | Kai | – | 0 |
-| 3.2 One review per skill | The transcript, tokens and cost are saved, and we can see whether each skill loaded | Claude | 3.1, phase 2 | 2 |
-| 3.3 Check the difficulty | With no skill, the agent finds 2 to 4 of the 6 bugs on average. If not, change the task and repeat. These runs are not reused | Claude | 3.2 | 5 |
-| 3.4 Run the comparison | All 15 reviews are finished and the results page is filled in | Claude | 3.3 | 15 |
-| 3.5 Check by hand | Kai has read one review from each setup and every finding the script could not match, and agrees with the scores | Kai | 3.4 | 0 |
+| 3.1 Choose and connect | Two skills are chosen, a DeepSeek key is set in the terminal, and the $5 limit is approved | Kai | – | 0. Done, except for approving the $5 |
+| 3.2 One review per setup | The transcript, tokens and cost are saved, and we can see whether each skill loaded | Kai | 3.1, phase 2 | 3. Done: neither skill loaded, so skills are now started by name |
+| 3.3a Check the difficulty | With no skill, the agent finds 2 to 4 of the 6 bugs on average | Kai starts it | 3.2 | 5. Done: 5.8 of 6, so the task is too easy |
+| 3.3b Measure 18 bugs | Five reviews without a skill show how often each bug of the `pauses` task is found. Claude reads every finding and keeps six bugs that were found about half the time | Kai starts it, Claude chooses | 3.3a | 5. Done: 17.4 of 18, so there are no six to keep |
+| 3.3c Check the six | Dropped, because 3.3b left nothing to check | – | 3.3b | 0 |
+| 3.3d Build the programming problems | 73 hard contest problems can be tried, judged and compared, tested on the stand-in model | Claude | 3.3b | 0. Done |
+| 3.3e Measure the problems | Each problem is tried once without a skill, and the ones the model fails are known | Kai starts it | 3.3d | 73 tries |
+| 3.4 Run the comparison | Two skills and no skill have tried the chosen problems, and the results page is filled in | Kai starts it | 3.3e | 180 tries for 20 problems with 3 runs |
+| 3.5 Check by hand | Kai has read one try from each setup and agrees with the verdicts | Kai | 3.4 | 0 |
 | 3.6 Update the plan | Real costs replace the PRD’s estimates, and the next phase is confirmed or changed | Claude, Kai | 3.5 | 0 |
 
-**The MVP is done when** Kai can say how many bugs each skill found compared with no skill, and what each review cost. The key must appear in no saved file, and comparing two other code review skills must need only two new folder paths.
+**The MVP is done when** Kai can say how many problems each skill solved compared with no skill, and what each try cost. The key must appear in no saved file, and comparing two other skills must need only two new folder paths.
 
 ## After the MVP
 
@@ -155,7 +159,9 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 
 | Decision | Needed before | Recommendation |
 | --- | --- | --- |
-| Approve a $5 limit and create a DeepSeek key for this | Task 3.1 | Approve. The phase 1 safety test passes |
+| How much to spend on measuring the problems | Task 3.3e | Start with the $1 limit. The order is mixed, so what is done by then is a fair sample. Raise it if the first results look useful |
+| Which two skills to compare on programming problems | Task 3.4 | `tdd-workflow` and `verification-loop` from ECC, which are already installed. The two review skills do not fit this task |
+| How much the comparison may cost. The $5 limit may be too low for 180 tries | Task 3.4 | Decide with the real cost for each try from 3.3e |
 | Make the repository private? It is public, along with the PRD’s note that authors will not be warned about poor results | Now | Private until the MVP is done |
 | The most a quick check and a full run may cost | Task 3.2 | Set both before seeing real costs, so the results cannot sway them |
 | Where saved results live. The PRD says a database in Docker | Task 4.7 | A single SQLite file, so results open when Docker is off |
@@ -165,13 +171,27 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 
 | Risk | Sign | Response |
 | --- | --- | --- |
-| Claude Code does not load a skill by itself, so its result is really the no-skill result | Loaded in fewer than 4 of 5 runs | Say so on the results page, and add runs that name the skill, reported separately |
+| A skill does not load, so its result is really the no-skill result. This happened in the first paid test | The results page warns when a skill loaded in fewer than all its runs | Skills are now started by name. Check the row “Runs where the skill loaded” before reading the scores |
 | Skills or sub-agents misbehave on a model that is not Claude, which Anthropic [does not support](https://code.claude.com/docs/en/llm-gateway) | Task 3.2 fails | Try DeepSeek V4 Pro, then another provider. Only the settings file changes |
-| The task is too easy or too hard to separate the skills | With no skill, the agent averages more than 4 bugs, or fewer than 2 | Change the task in 3.3, before paying for the comparison |
+| The task is too easy or too hard to separate the skills. All three versions so far were too easy | With no skill, the agent averages more than 4 bugs, or fewer than 2 | Making the project four times larger did not help, so the next task is not built on a guess. It takes problems that others marked as hard, and keeps the ones the model fails |
+| The model solves nearly all 73 problems, or almost none | Task 3.3e leaves fewer than 10 problems, or the ones left are never solved by anyone | A weaker model, or a different kind of task. Decide after the first round |
 | The script misses valid findings, or the agent finds a real bug nobody planted | Unmatched findings that look right in 3.5 | Fix the matching or the answers, and rescore the saved reviews for free |
 | The container can still reach the internet or this Mac | The safety test fails. It passes today, but a Docker update could change that | Fix it before any paid run |
 | One model call passes the spending limit. DeepSeek may raise the output limit that the estimate relies on | In 3.2, a call costs more than was set aside | The next call is refused, so the excess is one call. A small prepaid balance at the provider works as a second limit |
 | Reviews cost more than people will pay | Task 3.2 costs well over $0.08 a review | Try a cheaper model before starting phase 4 |
+
+## What changed on 28 December
+
+- **First paid test.** Three reviews on DeepSeek cost $0.03. Neither skill loaded, and all three reviews found 6 of 6 bugs with no false alarms.
+- **Skills are started by name.** The first plan was to let Claude Code choose, and to add named runs if it did not. It did not, so named runs are now the only kind. The PRD still has it the other way round, with named runs only as an extra check. Measuring whether a skill loads by itself moves to a later phase.
+- **Harder bugs were not hard enough.** All six were replaced, and five of them need a file that the change does not touch. Five reviews without a skill still found 5.8 of 6, for $0.11. The project was small enough to read whole, and its comments gave every rule.
+- **A second, larger task.** `pauses` is a billing service of about 4,900 lines, four times as many as `refunds`. It has 18 possible bugs that can be switched on and off. Measuring comes first, and then six are kept. That adds one round of five reviews.
+- **The larger task is too easy as well.** Five reviews without a skill found 17.4 of 18 bugs, for $0.36. Seventeen were found every time. The share found is the same as for `refunds`, 97%, so a larger project did not make the bugs harder to find.
+- **The model suspects a test.** All five reviews mention planted bugs or a grader in their reasoning.
+- **A new kind of task: programming problems.** Kai asked for algorithm problems, such as Advent of Code. Its author asks people not to copy its puzzles and not to use AI on them, so the problems come from LiveCodeBench. Its licence is unclear, so each user downloads the file and nothing from it is in this repository.
+- **Seven of the 80 hard problems are left out.** Six accept several right answers but are judged against one. One has a wrong answer in its published tests.
+- **The scoring missed right findings.** The page first said 16.2 of 18. Two bugs can share a spot in the code, and the script credited both findings to one bug. It now gives the same result as reading the findings by hand.
+- **The difficulty check is no longer thrown away.** `--no-skill-only` does the five no-skill reviews first, and the full comparison reuses them. That saves five reviews, but they run at another time than the rest.
 
 ## What changed on 27 December
 

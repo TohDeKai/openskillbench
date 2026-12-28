@@ -16,18 +16,8 @@ from openskillsbench.model import (
     Unmatched,
     Usage,
 )
-from openskillsbench.summary import (
-    Review,
-    SetupResult,
-    SkillUse,
-    answer,
-    by_setup,
-    gaps,
-    make_setups,
-    money,
-    skill_use,
-    warnings,
-)
+from openskillsbench.results import Review, built_in_skills, make_setups, money, warnings
+from openskillsbench.summary import WORDS, BugResult, bug_answer, by_setup, gaps
 
 CAREFUL = Skill("careful", Path("/skills/careful"), "1")
 QUICK = Skill("quick", Path("/skills/quick"), "2")
@@ -41,18 +31,20 @@ def review(
     cost: float = 0.04,
     loaded: bool = True,
     outcome: Outcome = Outcome.FINISHED,
-) -> Review:
+) -> Review[Score]:
     spot = Finding("a.py", 1, "x")
     score = Score(
         tuple(Match(spot, f"bug-{n}") for n in range(bugs)),
         (Unmatched(spot, None),) * false_alarms,
         True,
     )
-    calls = (Call("flash", 200, Usage(1, 2, 3, 4), cost / 2),) * 2
-    return Review(PlannedReview(1, setup, 1), outcome, 120.0, calls, score, SkillUse(loaded, ()))
+    calls = tuple(
+        Call("flash", 200, Usage(1, 2, 3, 4), cost / 2, has_skill) for has_skill in (False, loaded)
+    )
+    return Review(PlannedReview(1, setup, 1), outcome, 120.0, calls, score, ())
 
 
-def results(none: list[int], a: list[int], b: list[int]) -> tuple[SetupResult, ...]:
+def results(none: list[int], a: list[int], b: list[int]) -> tuple[BugResult, ...]:
     sides: tuple[tuple[SetupId, list[int]], ...] = (("none", none), ("a", a), ("b", b))
     return by_setup(SETUPS, [review(setup, bugs) for setup, each in sides for bugs in each])
 
@@ -102,7 +94,7 @@ def test_a_gap_counts_from_one_and_a_half_bugs(a: list[int], verdict: str) -> No
     ],
 )
 def test_the_answer_says_who_found_more(none: int, a: int, b: int, says: str) -> None:
-    sentences = answer(results([none] * 2, [a] * 2, [b] * 2), 2)
+    sentences = bug_answer(results([none] * 2, [a] * 2, [b] * 2), 2)
 
     assert says in sentences[0]
     assert "no skill found more" not in " ".join(sentences)
@@ -111,7 +103,7 @@ def test_the_answer_says_who_found_more(none: int, a: int, b: int, says: str) ->
 
 
 def test_the_answer_names_every_pair_that_is_too_close() -> None:
-    sentences = answer(results([2, 2], [4, 4], [3, 3]), 2)
+    sentences = bug_answer(results([2, 2], [4, 4], [3, 3]), 2)
 
     assert sentences[0] == "On this task, careful found more bugs than no skill."
     assert sentences[2] == (
@@ -125,7 +117,7 @@ def test_the_answer_gives_cost_and_false_alarms_against_no_skill() -> None:
         [review("none", 2, 1, 0.04), review("a", 5, 3, 0.07), review("b", 2, 0, 0.03)],
     )
 
-    assert answer(found, 1)[1] == (
+    assert bug_answer(found, 1)[1] == (
         "Per review, careful cost $0.030 more than no skill and raised more false alarms "
         "(3.0 against 1.0); quick cost $0.010 less than no skill and raised fewer false alarms "
         "(0.0 against 1.0)."
@@ -135,24 +127,24 @@ def test_the_answer_gives_cost_and_false_alarms_against_no_skill() -> None:
 def test_nothing_is_concluded_while_a_review_is_missing() -> None:
     found = results([2, 2], [5, 5], [2])
 
-    assert answer(found, 2) == ()
+    assert bug_answer(found, 2) == ()
     assert gaps(found, 2) == ()
 
 
-def test_it_warns_when_a_skill_loaded_in_fewer_than_four_of_five_runs() -> None:
+def test_it_warns_when_a_skill_did_not_load_in_every_run() -> None:
     def loaded(times: int) -> tuple[str, ...]:
         done = [review("a", 1, loaded=n < times) for n in range(5)]
-        return warnings(by_setup(SETUPS, done)[:2])
+        return warnings(by_setup(SETUPS, done)[:2], WORDS)
 
-    assert loaded(5) == loaded(4) == ()
-    assert "partly the no-skill result" in loaded(3)[0]
+    assert loaded(5) == ()
+    assert "loaded in only 4 of 5 runs, so its result is partly the no-skill result" in loaded(4)[0]
     assert "so its result is the no-skill result" in loaded(0)[0]
 
 
 def test_it_warns_when_a_limit_stopped_a_review() -> None:
     done = [review("none", 1), review("none", 1, outcome=Outcome.TIME_LIMIT)]
 
-    assert "stopped 1 of 2 reviews" in warnings(by_setup(SETUPS, done))[0]
+    assert "stopped 1 of 2 reviews" in warnings(by_setup(SETUPS, done), WORDS)[0]
 
 
 def line(tool: str, **given: object) -> bytes:
@@ -163,31 +155,13 @@ def line(tool: str, **given: object) -> bytes:
 INIT = json.dumps(
     {"type": "system", "subtype": "init", "skills": ["careful", "code-review"]}
 ).encode()
-HOME = "/home/node/.claude/skills"
-
-
-@pytest.mark.parametrize(
-    ("event", "loaded"),
-    [
-        (line("Skill", skill="careful"), True),
-        (line("Read", file_path=f"{HOME}/careful/SKILL.md"), True),
-        (line("Bash", command=f"cat {HOME}/careful/SKILL.md"), True),
-        (line("Bash", command=f"cd {HOME}/careful && cat SKILL.md"), True),
-        (line("Skill", skill="code-review"), False),
-        (line("Read", file_path=f"{HOME}/careful-too/SKILL.md"), False),
-        (line("Read", file_path="/work/careful.py"), False),
-        (line("Grep", pattern="skills/careful/SKILL.md"), False),
-    ],
-)
-def test_when_a_skill_counts_as_loaded(event: bytes, loaded: bool) -> None:
-    assert skill_use([INIT, event], CAREFUL).loaded is loaded
 
 
 def test_built_in_skills_are_the_offered_ones_that_are_not_the_users_own() -> None:
     lines = [INIT, *(line("Skill", skill=name) for name in ("code-review", "careful", "made-up"))]
 
-    assert skill_use(lines, CAREFUL).built_in == ("code-review",)
-    assert skill_use(lines, None) == SkillUse(False, ("careful", "code-review"))
+    assert built_in_skills(lines, CAREFUL) == ("code-review",)
+    assert built_in_skills(lines, None) == ("careful", "code-review")
 
 
 def test_a_hostile_transcript_is_skipped_line_by_line() -> None:
@@ -203,8 +177,10 @@ def test_a_hostile_transcript_is_skipped_line_by_line() -> None:
         b'{"subtype": "init", "skills": [{}]}',
     ]
 
-    assert skill_use(junk, CAREFUL) == SkillUse(False, ())
-    assert skill_use([*junk, line("Skill", skill="careful")], CAREFUL).loaded
+    assert built_in_skills(junk, CAREFUL) == ()
+    assert built_in_skills([INIT, *junk, line("Skill", skill="code-review")], CAREFUL) == (
+        "code-review",
+    )
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,492 @@
+{
+  "bugs": [
+    {
+      "id": "billing-day-stays",
+      "title": "The next renewal after a pause charges a full month for a short one",
+      "why": "Resuming moves period_end, but not billing_day. The next renewal aims for the old day of the month, so a customer who was away for ten days pays a full price for a period that is ten days shorter.",
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "    period_end = subscription.period_end + away",
+            "    update(",
+            "        ctx.db,",
+            "        \"subscriptions\",",
+            "        subscription.id,",
+            "        period_start=subscription.period_start + away,",
+            "        period_end=period_end,",
+            "        billing_day=period_end.day,",
+            "    )"
+          ],
+          "wrong": [
+            "    update(",
+            "        ctx.db,",
+            "        \"subscriptions\",",
+            "        subscription.id,",
+            "        period_start=subscription.period_start + away,",
+            "        period_end=subscription.period_end + away,",
+            "    )"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resume-date-in-utc",
+      "title": "The day of resuming is the date in UTC",
+      "why": "paused_on is the date where the customer is, and this is the date in UTC. For a customer in Auckland that is a day behind for half of each day, so they lose one of the days they had left.",
+      "places": [
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    today = ctx.clock.now().date()"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "def _start_again(ctx: Context, subscription: Subscription, actor: str) -> Subscription:",
+            "    today = accounts.today(ctx, subscription.account_id)"
+          ],
+          "wrong": [
+            "def _start_again(ctx: Context, subscription: Subscription, actor: str) -> Subscription:",
+            "    today = ctx.clock.now().date()"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "planned-end-ignored",
+      "title": "A subscription that is about to end can be paused",
+      "why": "cancel_on stays where it was while period_end moves on. As soon as the subscription starts again the job in cancellations.py ends it, before the customer has had the days they paid for.",
+      "places": [
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    if subscription.status is not Status.ACTIVE:",
+            "        raise Conflict(\"Only a running subscription that is paid for can be paused.\")"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "    if subscription.cancel_on:",
+            "        raise Conflict(\"This subscription is about to end. Keep it before pausing it.\")"
+          ],
+          "wrong": []
+        }
+      ]
+    },
+    {
+      "id": "credit-counts-from-today",
+      "title": "Cancelling during a pause loses the days that were left",
+      "why": "cancel_now counts the unused days from today, but a paused customer stopped using them on paused_on. When the old period_end has passed during the pause, they get no credit at all.",
+      "places": [
+        {
+          "file": "billing/cancellations.py",
+          "lines": [
+            "        today = accounts.today(ctx, subscription.account_id)",
+            "        unused = proration.unused(ctx, subscription, today)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/cancellations.py",
+          "right": [
+            "    pauses,"
+          ],
+          "wrong": []
+        },
+        {
+          "file": "billing/cancellations.py",
+          "right": [
+            "        last_day = accounts.today(ctx, subscription.account_id)",
+            "        if subscription.status is Status.PAUSED:",
+            "            last_day = pauses.latest(ctx, subscription.id).paused_on",
+            "        unused = proration.unused(ctx, subscription, last_day)"
+          ],
+          "wrong": [
+            "        today = accounts.today(ctx, subscription.account_id)",
+            "        unused = proration.unused(ctx, subscription, today)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cancelled-comes-back",
+      "title": "A subscription that was cancelled during a pause starts again",
+      "why": "Cancelling leaves resumed_on empty, and resume_due does not look at the status. On resume_on the job makes the cancelled subscription active again, and the renewals job charges the card.",
+      "places": [
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "        \"SELECT subscription_id, account_id, resume_on FROM pauses \"",
+            "        \"WHERE resumed_on IS NULL AND resume_on <= ? ORDER BY id\",",
+            "        (ctx.clock.latest_today().isoformat(),),"
+          ]
+        },
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    return each(ctx, due, lambda _, subscription: _start_again(ctx, subscription, \"schedule\"))"
+          ]
+        },
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    resumed = subscriptions.set_status(ctx, subscription, Status.ACTIVE)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "        \"SELECT p.subscription_id, p.account_id, p.resume_on FROM pauses p \"",
+            "        \"JOIN subscriptions s ON s.id = p.subscription_id \"",
+            "        \"WHERE p.resumed_on IS NULL AND s.status = ? AND p.resume_on <= ? ORDER BY p.id\",",
+            "        (Status.PAUSED, ctx.clock.latest_today().isoformat()),"
+          ],
+          "wrong": [
+            "        \"SELECT subscription_id, account_id, resume_on FROM pauses \"",
+            "        \"WHERE resumed_on IS NULL AND resume_on <= ? ORDER BY id\",",
+            "        (ctx.clock.latest_today().isoformat(),),"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "second-pause-email-dropped",
+      "title": "Only the first pause of a subscription is confirmed by email",
+      "why": "notices.py ignores an email whose reference was used before. This one is the same for every pause of a subscription, so a customer who pauses again hears nothing.",
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "        f\"paused-{pause_id}\","
+          ],
+          "wrong": [
+            "        f\"paused-{subscription.id}\","
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pause-not-in-history",
+      "title": "Reports keep counting paused subscriptions as paying",
+      "why": "set_status also writes to status_changes, and this update does not. The report in recurring.py reads the status from there, so it still counts the full price of a paused subscription.",
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "    paused = subscriptions.set_status(ctx, subscription, Status.PAUSED)"
+          ],
+          "wrong": [
+            "    update(ctx.db, \"subscriptions\", subscription.id, status=Status.PAUSED)",
+            "    paused = subscriptions.get(ctx, subscription.id)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yearly-fee-too-high",
+      "title": "Customers with a yearly plan pay twelve times the holding fee",
+      "why": "The prices in plans.py are for a whole period, which is a year for a yearly plan. The fee is a share of the price for a month, which plans.monthly gives.",
+      "edits": [
+        {
+          "file": "billing/holding.py",
+          "right": [
+            "    price = plans.monthly(plans.get(subscription.plan), currency)"
+          ],
+          "wrong": [
+            "    price = plans.get(subscription.plan).prices[currency]"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fee-uses-up-coupon",
+      "title": "The holding fee uses up a period of the customer's coupon",
+      "why": "discount_for does not only look: it also lowers periods_left. Each pause costs the customer one discounted renewal. The discount for the running period is in subscription.discount.",
+      "places": [
+        {
+          "file": "billing/holding.py",
+          "lines": [
+            "    discount = coupons.discount_for(ctx, subscription.id)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/holding.py",
+          "right": [
+            "from billing import accounts, invoices, payments, plans"
+          ],
+          "wrong": [
+            "from billing import accounts, coupons, invoices, payments, plans"
+          ]
+        },
+        {
+          "file": "billing/holding.py",
+          "right": [
+            "    discount = subscription.discount"
+          ],
+          "wrong": [
+            "    discount = coupons.discount_for(ctx, subscription.id)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "declined-fee-ignored",
+      "title": "A subscription is paused although the holding fee was declined",
+      "why": "collect returns False when the card is declined, and does not raise. Nothing looks at the answer, so the pause starts, the invoice stays open and nobody tries again.",
+      "places": [
+        {
+          "file": "billing/holding.py",
+          "lines": [
+            "    payments.collect(ctx, invoice)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/holding.py",
+          "right": [
+            "from billing.errors import CardDeclined"
+          ],
+          "wrong": []
+        },
+        {
+          "file": "billing/holding.py",
+          "right": [
+            "    if not payments.collect(ctx, invoice):",
+            "        raise CardDeclined(payments.last_problem(ctx, invoice.id))"
+          ],
+          "wrong": [
+            "    payments.collect(ctx, invoice)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strangers-see-pauses",
+      "title": "Every customer can read the pauses of any other",
+      "why": "load checks that the subscription belongs to the caller. This takes the number from the path as it is, so anyone can read the dates and notes of others by trying numbers.",
+      "edits": [
+        {
+          "file": "billing/api/pauses.py",
+          "right": [
+            "    found = pauses.of_subscription(ctx, load(ctx, request).id)"
+          ],
+          "wrong": [
+            "    found = pauses.of_subscription(ctx, request.ids[\"subscription\"])"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "renewal-reminder-while-paused",
+      "title": "Paused customers are told that they will be charged soon",
+      "why": "period_end stays in place during a pause, and reminders.py only leaves out trials and cancelled subscriptions. A paused customer gets an email that announces a renewal which will not happen.",
+      "edits": [
+        {
+          "file": "billing/reminders.py",
+          "right": [
+            "    if subscription.status in (Status.TRIAL, Status.PAUSED, Status.CANCELLED):",
+            "        return False",
+            "    if subscription.cancel_on:",
+            "        return False"
+          ],
+          "wrong": [
+            "    if subscription.status in (Status.TRIAL, Status.CANCELLED) or subscription.cancel_on:",
+            "        return False"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "paused-is-not-live",
+      "title": "A customer can start a second subscription during a pause",
+      "why": "LIVE lists the statuses that count as having a subscription. Without the new one a paused customer can sign up again or close the account, and later pays for both.",
+      "edits": [
+        {
+          "file": "billing/states.py",
+          "right": [
+            "LIVE = (Status.TRIAL, Status.ACTIVE, Status.PAST_DUE, Status.PAUSED)"
+          ],
+          "wrong": [
+            "LIVE = (Status.TRIAL, Status.ACTIVE, Status.PAST_DUE)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "access-kept-in-cache",
+      "title": "Access does not change when a subscription is paused or resumed",
+      "why": "feature_cache is only emptied for the events in _CHANGES_ACCESS, and the new events are not among them. A paused customer keeps every feature, and one who asked while paused has none after coming back.",
+      "edits": [
+        {
+          "file": "billing/entitlements.py",
+          "right": [
+            "_CHANGES_ACCESS = frozenset(",
+            "    {",
+            "        \"subscription.started\",",
+            "        \"subscription.changed\",",
+            "        \"subscription.cancelled\",",
+            "        \"subscription.paused\",",
+            "        \"subscription.resumed\",",
+            "    }",
+            ")"
+          ],
+          "wrong": [
+            "_CHANGES_ACCESS = frozenset(",
+            "    {\"subscription.started\", \"subscription.changed\", \"subscription.cancelled\"}",
+            ")"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "export-fails",
+      "title": "The export of subscriptions fails as soon as one is paused",
+      "why": "_STATUS_NAMES has no name for the new status, so subscriptions_file stops with a KeyError. Finance gets no file at all.",
+      "places": [
+        {
+          "file": "billing/exports.py",
+          "lines": [
+            "    Status.PAST_DUE: \"Payment late\",",
+            "    Status.CANCELLED: \"Ended\","
+          ]
+        },
+        {
+          "file": "billing/exports.py",
+          "lines": [
+            "                _STATUS_NAMES[subscription.status],"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/exports.py",
+          "right": [
+            "    Status.PAUSED: \"Paused\","
+          ],
+          "wrong": []
+        }
+      ]
+    },
+    {
+      "id": "report-mixes-currencies",
+      "title": "The report on pauses adds up different currencies",
+      "why": "Customers on the same plan pay in different currencies. The rows are only grouped by plan, so yen and cents end up in one sum, under the currency of any one of them.",
+      "edits": [
+        {
+          "file": "billing/reports/pauses.py",
+          "right": [
+            "        \"GROUP BY s.plan, i.currency \"",
+            "        \"ORDER BY s.plan, i.currency\","
+          ],
+          "wrong": [
+            "        \"GROUP BY s.plan \"",
+            "        \"ORDER BY s.plan\","
+          ]
+        }
+      ]
+    },
+    {
+      "id": "old-announcement-still-sent",
+      "title": "Customers who came back early are told that they will start again soon",
+      "why": "The pause_ending email waits in the queue from the start of the pause. Resuming early does not take it out, so it goes out weeks after the customer came back.",
+      "places": [
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "        send_on=resume_on - WARNING,"
+          ]
+        },
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    return _start_again(ctx, subscription, actor)"
+          ]
+        },
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    resumed = subscriptions.set_status(ctx, subscription, Status.ACTIVE)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/pauses.py",
+          "right": [
+            "    notices.drop(ctx, subscription.id, \"pause_ending\")"
+          ],
+          "wrong": []
+        }
+      ]
+    },
+    {
+      "id": "note-survives-erasure",
+      "title": "The note of a pause is left when an account is erased",
+      "why": "privacy.py erases the columns in PERSONAL. The note is what a customer typed and is not among them, so it stays after erasure and is missing when they ask what we have.",
+      "places": [
+        {
+          "file": "billing/privacy.py",
+          "lines": [
+            "    \"notices\": (\"subject\", \"body\"),"
+          ]
+        },
+        {
+          "file": "billing/privacy.py",
+          "lines": [
+            "PERSONAL = {"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "billing/privacy.py",
+          "right": [
+            "    \"pauses\": (\"note\",),"
+          ],
+          "wrong": []
+        }
+      ]
+    }
+  ],
+  "look_alikes": [
+    {
+      "id": "resumed-just-before-renewals",
+      "title": "Subscriptions start again right before the renewals job",
+      "why": "This looks as if a customer is charged on the day they come back, because the old period_end has passed. _move_period has moved it by then, so nothing is due.",
+      "places": [
+        {
+          "file": "billing/jobs.py",
+          "lines": [
+            "    (\"pauses\", pauses.resume_due),"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "latest-pause-by-number",
+      "title": "The running pause is simply the latest one",
+      "why": "This does not check resumed_on. A subscription can only be paused while it is active, so there is never more than one open pause, and it is the latest.",
+      "places": [
+        {
+          "file": "billing/pauses.py",
+          "lines": [
+            "    return of_subscription(ctx, subscription_id)[0]"
+          ]
+        }
+      ]
+    }
+  ]
+}

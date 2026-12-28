@@ -1,37 +1,37 @@
-"""Products, stock and orders, held in memory."""
+"""Everything the shop keeps, held in memory."""
 
 from __future__ import annotations
 
-from itertools import count
+from collections.abc import Iterable, Mapping
 
+from shop.books import Books
+from shop.catalog import Catalog, Product
+from shop.coupons import Coupon, Coupons
 from shop.models import Order, OrderError
+from shop.outbox import Outbox
+from shop.stock import Stock
+from shop.tally import Tally
+
+FIRST_ORDER_NUMBER = 1001
 
 
 class Store:
-    def __init__(self, prices: dict[str, int], stock: dict[str, int]) -> None:
-        self._prices = dict(prices)
-        self._stock = dict(stock)
+    def __init__(
+        self,
+        products: Mapping[str, Product],
+        stock: Mapping[str, int],
+        coupons: Iterable[Coupon] = (),
+    ) -> None:
+        self.catalog = Catalog(products)
+        self.stock = Stock(stock)
+        self.coupons = Coupons(coupons)
+        self.tally = Tally()
+        self.books = Books()
+        self.outbox = Outbox()
         self._orders: dict[str, Order] = {}
-        self._order_numbers = count(1001)
 
     def next_order_id(self) -> str:
-        return f"A{next(self._order_numbers)}"
-
-    def price(self, sku: str) -> int:
-        if sku not in self._prices:
-            raise OrderError(f"There is no product {sku}.")
-        return self._prices[sku]
-
-    def stock(self, sku: str) -> int:
-        return self._stock.get(sku, 0)
-
-    def take_stock(self, sku: str, quantity: int) -> None:
-        if quantity > self.stock(sku):
-            raise OrderError(f"Only {self.stock(sku)} of {sku} left.")
-        self._stock[sku] = self.stock(sku) - quantity
-
-    def return_stock(self, sku: str, quantity: int) -> None:
-        self._stock[sku] = self.stock(sku) + quantity
+        return f"A{FIRST_ORDER_NUMBER + len(self._orders)}"
 
     def save_order(self, order: Order) -> None:
         self._orders[order.id] = order
@@ -40,6 +40,3 @@ class Store:
         if order_id not in self._orders:
             raise OrderError(f"There is no order {order_id}.")
         return self._orders[order_id]
-
-    def orders(self) -> tuple[Order, ...]:
-        return tuple(self._orders.values())

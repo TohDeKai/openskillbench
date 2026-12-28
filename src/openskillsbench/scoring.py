@@ -24,11 +24,16 @@ def score_review(findings: str | None, task: Task) -> Score:
         return Score((), (), readable=False)
 
     usable = [finding for entry in entries if (finding := _finding(entry))][:MAX_FINDINGS]
-    placed = [(finding, _nearest(finding, task.bugs)) for finding in usable]
+    near = [_near(finding, task.bugs) for finding in usable]
+    shared_out = _share_out(near)
+    placed = [
+        (finding, shared_out.get(index) or (bugs[0] if bugs else None))
+        for index, (finding, bugs) in enumerate(zip(usable, near, strict=True))
+    ]
     return Score(
         matches=tuple(Match(finding, bug) for finding, bug in placed if bug is not None),
         unmatched=tuple(
-            Unmatched(finding, _nearest(finding, task.look_alikes))
+            Unmatched(finding, next(iter(_near(finding, task.look_alikes)), None))
             for finding, bug in placed
             if bug is None
         ),
@@ -79,12 +84,37 @@ def _printable(text: str) -> str:
     return text.encode("utf-8", errors="replace").decode("utf-8")
 
 
-def _nearest(finding: Finding, planted: tuple[Planted, ...]) -> str | None:
-    distances = [
-        (max(place.first - finding.line, finding.line - place.last, 0), item.id)
+def _near(finding: Finding, planted: tuple[Planted, ...]) -> list[str]:
+    """What the finding could be about, with the nearest first."""
+    distances = {
+        item.id: min(
+            (
+                max(place.first - finding.line, finding.line - place.last, 0)
+                for place in item.places
+                if place.file == finding.file
+            ),
+            default=SLACK_LINES + 1,
+        )
         for item in planted
-        for place in item.places
-        if place.file == finding.file
-    ]
-    near = [found for found in distances if found[0] <= SLACK_LINES]
-    return min(near, key=lambda found: found[0])[1] if near else None
+    }
+    near = [name for name, distance in distances.items() if distance <= SLACK_LINES]
+    return sorted(near, key=lambda name: distances[name])
+
+
+def _share_out(near: list[list[str]]) -> dict[int, str]:
+    """Give each bug to one finding at most, so that two findings at one spot can be two bugs."""
+    holders: dict[str, int] = {}
+
+    def settle(index: int, tried: set[str]) -> bool:
+        for bug in near[index]:
+            if bug in tried:
+                continue
+            tried.add(bug)
+            if bug not in holders or settle(holders[bug], tried):
+                holders[bug] = index
+                return True
+        return False
+
+    for index in range(len(near)):
+        settle(index, set())
+    return {index: bug for bug, index in holders.items()}

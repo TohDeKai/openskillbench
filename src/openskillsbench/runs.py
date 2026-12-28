@@ -6,8 +6,9 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
@@ -15,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from openskillsbench.model import (
+    AnyTask,
+    Assignment,
     Attempt,
     Call,
     Limits,
@@ -22,17 +25,18 @@ from openskillsbench.model import (
     Outcome,
     PlannedReview,
     Prices,
+    ProblemSet,
     ReviewRequest,
     RunReview,
     Settings,
     Setup,
+    SetupId,
     Skill,
-    Task,
     Usage,
     UserError,
 )
 
-SCHEMA = 1
+SCHEMA = 2
 TRIES = 2
 
 
@@ -40,7 +44,7 @@ TRIES = 2
 class Order:
     settings: Settings
     setups: tuple[Setup, ...]
-    task: Task
+    task: AnyTask
     claude_code: str
     stand_in: bool
 
@@ -74,8 +78,7 @@ class SavedReview:
 
 @dataclass(frozen=True, slots=True)
 class Work:
-    prompt: str
-    workspace: Path
+    assign: Callable[[PlannedReview], Assignment]
     model: Model
     key: str
     run_review: RunReview
@@ -96,9 +99,12 @@ def identity(order: Order) -> str:
 
 def make_plan(order: Order) -> tuple[PlannedReview, ...]:
     runs = range(1, order.settings.runs + 1)
-    pairs = [(setup.id, run) for setup in order.setups for run in runs]
-    random.Random(identity(order)).shuffle(pairs)  # noqa: S311
-    return tuple(PlannedReview(n, setup, run) for n, (setup, run) in enumerate(pairs, start=1))
+    problems = [""]
+    if isinstance(order.task, ProblemSet):
+        problems = [problem.id for problem in order.task.problems]
+    each = [(setup.id, run, name) for name in problems for setup in order.setups for run in runs]
+    random.Random(identity(order)).shuffle(each)  # noqa: S311
+    return tuple(PlannedReview(number, *what) for number, what in enumerate(each, start=1))
 
 
 def write_file(path: Path, data: bytes, key: str | None) -> None:
@@ -202,10 +208,14 @@ def hold(run: Run) -> Iterator[None]:
         yield
 
 
-def carry_out(run: Run, work: Work) -> Iterator[SavedReview]:
-    for planned in run.plan:
+def carry_out(run: Run, work: Work, only: SetupId | None = None) -> Iterator[SavedReview]:
+    for planned in choose(run.plan, only):
         if not (_review_folder(run, planned) / "review.json").exists():
             yield _do_review(run, planned, work)
+
+
+def choose(plan: tuple[PlannedReview, ...], only: SetupId | None) -> tuple[PlannedReview, ...]:
+    return tuple(planned for planned in plan if only in (None, planned.setup))
 
 
 def _do_review(run: Run, planned: PlannedReview, work: Work) -> SavedReview:
@@ -227,9 +237,9 @@ def _do_review(run: Run, planned: PlannedReview, work: Work) -> SavedReview:
         return _save_review(run, planned, attempt, folder, work.key)
     shown = "".join(char if char.isprintable() else " " for char in detail)
     raise UserError(
-        f"Review {planned.number} of {len(run.plan)} failed {TRIES} times, so the run stopped. "
+        f"Number {planned.number} failed {TRIES} times, so the run stopped. "
         f"{shown or 'No reason was given.'} "
-        "Finished reviews are saved. Run the same command to go on."
+        "What is finished is saved. Run the same command to go on."
     )
 
 
@@ -243,11 +253,13 @@ def _attempt(run: Run, planned: PlannedReview, work: Work, budget: float, folder
             file.write(line)
 
     setup = next(setup for setup in run.setups if setup.id == planned.setup)
+    given = work.assign(planned)
     request = ReviewRequest(
         run_id=run.id,
         review_id=planned.id,
-        workspace=work.workspace,
-        prompt=work.prompt,
+        workspace=given.workspace,
+        prompt=given.prompt,
+        answer_file=given.answer_file,
         skill=setup.skill,
         model=work.model,
         key=work.key,
@@ -256,9 +268,9 @@ def _attempt(run: Run, planned: PlannedReview, work: Work, budget: float, folder
     )
     attempt = work.run_review(request, on_call)
     write_file(folder / "transcript.jsonl", attempt.transcript, work.key)
-    if attempt.findings is not None:
-        findings = attempt.findings.encode("utf-8", "replace")
-        write_file(folder / "findings.txt", findings, work.key)
+    if attempt.answer is not None:
+        answer = attempt.answer.encode("utf-8", "replace")
+        write_file(folder / Path(given.answer_file).with_suffix(".txt"), answer, work.key)
     return attempt
 
 
@@ -278,16 +290,16 @@ def _save_review(
 def _total_limit_reached(run: Run) -> UserError:
     return UserError(
         f"The total spending limit of ${run.settings.limits.total_usd:.2f} is reached, with "
-        f"{len(saved_reviews(run))} of {len(run.plan)} reviews finished. To go on, raise `total` "
-        "under [limits] in your settings file and run the same command again. "
-        "Finished reviews are not repeated."
+        f"{len(saved_reviews(run))} finished. To go on, raise `total` under [limits] in your "
+        "settings file and run the same command again. What is finished is not repeated. "
+        f"To see the results so far: openskillsbench report {shlex.quote(str(run.folder))}"
     )
 
 
 def _review_limit_too_low(run: Run) -> UserError:
     return UserError(
-        f"The limit of ${run.settings.limits.review_usd:g} for each review is too low for even one "
-        "call to this model, so nothing could be reviewed. Raise `per_review` under [limits] in "
+        f"The limit of ${run.settings.limits.review_usd:g} for each one is too low for even one "
+        "call to this model, so nothing could be done. Raise `per_review` under [limits] in "
         "your settings file and run the same command again."
     )
 
@@ -331,7 +343,7 @@ def _parse_call(line: bytes) -> Call | None:
         data = json.loads(line)
     except ValueError:
         return None
-    return Call(data["asked_for"], data["status"], Usage(**data["usage"]), data["cost_usd"])
+    return Call(**{**data, "usage": Usage(**data["usage"])})
 
 
 def saved_reviews(run: Run) -> tuple[SavedReview, ...]:
@@ -393,6 +405,7 @@ def _parse_settings(data: dict[str, Any]) -> Settings:
         "skills": (Path(first), Path(second)),
         "model": Model(**{**model, "prices": Prices(**model["prices"])}),
         "limits": Limits(**data["limits"]),
+        "problems": tuple(data.get("problems", ())),
     }
     return Settings(**{**data, **parsed})
 

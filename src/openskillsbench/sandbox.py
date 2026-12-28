@@ -30,12 +30,14 @@ from openskillsbench.model import (
 from openskillsbench.skills import fingerprint
 
 CLAUDE_CODE_VERSION = "2.1.352"
+HOME = "/home/node"
+SKILLS = ".claude/skills"
 RUN_LABEL = "openskillsbench.run"
 REVIEW_LABEL = "openskillsbench.review"
 OLDEST_DOCKER = 28
 
 MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024
-MAX_FINDINGS_BYTES = 1024 * 1024
+MAX_ANSWER_BYTES = 1024 * 1024
 MAX_ERROR_BYTES = 64 * 1024
 MAX_DETAIL = 300
 CHUNK = 64 * 1024
@@ -87,7 +89,7 @@ def ensure_image() -> str:
 
 
 def run_review(request: ReviewRequest, on_call: OnCall) -> Attempt:
-    return _run(request, on_call, _claude_command(request.prompt))
+    return _run(request, on_call, _claude_command(request))
 
 
 def remove_leftovers(run_id: str) -> None:
@@ -96,7 +98,9 @@ def remove_leftovers(run_id: str) -> None:
         raise UserError(f"Docker could not remove these, so remove them by hand: {' '.join(left)}")
 
 
-def _claude_command(prompt: str) -> tuple[str, ...]:
+def _claude_command(request: ReviewRequest) -> tuple[str, ...]:
+    # Left to choose, a model may never load the skill, and then the skill is not what is measured.
+    prompt = f"/{request.skill.name} {request.prompt}" if request.skill else request.prompt
     return (
         *("claude", "-p", prompt, "--output-format", "stream-json", "--verbose"),
         *("--permission-mode", "bypassPermissions"),
@@ -127,8 +131,8 @@ def _run(request: ReviewRequest, on_call: OnCall, command: Sequence[str]) -> Att
         if ending.exit_code is None:
             docker("stop", "-t", "0", agent, goal="stop the container")
         outcome, detail = _judge(ending, events, request)
-        findings = read_file(agent, "/work/findings.json", MAX_FINDINGS_BYTES)
-        return Attempt(outcome, ending.seconds, ending.transcript, findings, detail)
+        answer = read_file(agent, f"/work/{request.answer_file}", MAX_ANSWER_BYTES)
+        return Attempt(outcome, ending.seconds, ending.transcript, answer, detail)
     finally:
         with suppress(UserError):
             remove_labelled(f"{REVIEW_LABEL}={review}")
@@ -176,8 +180,8 @@ def _create_agent(
 def _copy_skill(skill: Skill, container: str) -> None:
     if fingerprint(skill.folder) != skill.fingerprint:
         raise UserError(f"The skill {skill.name} changed after it was checked. Start again.")
-    files = pack(skill.folder, f".claude/skills/{skill.name}")
-    docker("cp", "-", f"{container}:/home/node", stdin=files, goal="copy in the skill")
+    files = pack(skill.folder, f"{SKILLS}/{skill.name}")
+    docker("cp", "-", f"{container}:{HOME}", stdin=files, goal="copy in the skill")
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +218,7 @@ class _KeyProxy:
         self._on_call = on_call
         self._partial = b""
         self.ready = False
+        self.was_asked = False
         self.hit_limit = False
         self.last_failure = ""
         self.ended = False
@@ -243,9 +248,16 @@ class _KeyProxy:
             case "limit":
                 self.hit_limit = True
             case "call":
+                self.was_asked = True
                 self.last_failure = event["error"]
-                usage = Usage(**event["usage"])
-                self._on_call(Call(event["asked_for"], event["status"], usage, event["cost_usd"]))
+                call = Call(
+                    asked_for=event["asked_for"],
+                    status=event["status"],
+                    usage=Usage(**event["usage"]),
+                    cost_usd=event["cost_usd"],
+                    has_skill=event["has_skill"],
+                )
+                self._on_call(call)
 
 
 @contextmanager
@@ -280,8 +292,14 @@ def _proxy_config(request: ReviewRequest) -> bytes:
         "budget_usd": request.budget_usd,
         "listen": "proxy",
         "port": PROXY_PORT,
+        "skill_marker": _skill_marker(request.skill) if request.skill else "",
     }
     return json.dumps(config).encode() + b"\n"
+
+
+def _skill_marker(skill: Skill) -> str:
+    """The line that Claude Code puts above a skill's text when it gives the skill to the model."""
+    return f"Base directory for this skill: {HOME}/{SKILLS}/{skill.name}\n"
 
 
 def _address_from_a_container(address: str) -> str:
@@ -343,15 +361,21 @@ def _judge(ending: _Ending, proxy: _KeyProxy, request: ReviewRequest) -> tuple[O
     if ending.stopped:
         return ending.stopped
     result = _result_event(ending.transcript)
+    said = str(result.get("result") or "")
     if ending.exit_code == 0 and not result.get("is_error"):
-        return Outcome.FINISHED, ""
+        if proxy.was_asked:
+            return Outcome.FINISHED, ""
+        said = f"Claude Code never asked the model. {said}"
     detail = (
         proxy.last_failure
-        or str(result.get("result") or "")
+        or said
         or ending.errors.decode("utf-8", "replace").strip()
         or f"Claude Code stopped with exit code {ending.exit_code}."
     )
-    return Outcome.ERROR, " ".join(detail.split())[:MAX_DETAIL]
+    # The model used up its try. Trying again would cost as much and most likely end the same way.
+    is_too_long = result.get("api_error") == "max_output_tokens"
+    outcome = Outcome.LENGTH_LIMIT if is_too_long else Outcome.ERROR
+    return outcome, " ".join(detail.split())[:MAX_DETAIL]
 
 
 def _result_event(transcript: bytes) -> dict[str, Any]:

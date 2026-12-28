@@ -31,7 +31,7 @@ def load_settings(path: Path) -> Settings:
 
 
 def _settings(raw: dict[str, Any], folder: Path) -> Settings:
-    top = _Table(raw, "", ("skills", "runs", "task", "model", "prices", "limits"))
+    top = _Table(raw, "", ("skills", "runs", "task", "problems", "model", "prices", "limits"))
     return Settings(
         skills=_skills(top.take("skills"), folder),
         model=_model(
@@ -41,6 +41,7 @@ def _settings(raw: dict[str, Any], folder: Path) -> Settings:
         limits=_limits(top.table("limits", ("total", "per_review", "minutes"))),
         runs=_runs(top.take("runs")),
         task=top.text("task"),
+        problems=_problems(top.take("problems", [])),
     )
 
 
@@ -53,10 +54,11 @@ class _Table:
                 where = f"[{name}]" if name else "the top of the file"
                 raise UserError(f"{key!r} is not a setting in {where}. Use: {', '.join(known)}.")
 
-    def take(self, key: str) -> Any:
-        if key not in self._raw:
+    def take(self, key: str, default: Any = None) -> Any:
+        value = self._raw.get(key, default)
+        if value is None:
             raise UserError(f"{self._prefix}{key} is missing.")
-        return self._raw[key]
+        return value
 
     def table(self, key: str, known: tuple[str, ...]) -> _Table:
         value = self.take(key)
@@ -94,6 +96,14 @@ def _runs(value: Any) -> int:
     if type(value) is not int or value < 1:
         raise UserError("runs must be a whole number above zero.")
     return value
+
+
+def _problems(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
+        raise UserError("problems must be a list of problem names in quotes.")
+    if len(set(value)) != len(value):
+        raise UserError("problems names the same problem twice.")
+    return tuple(value)
 
 
 def _limits(table: _Table) -> Limits:

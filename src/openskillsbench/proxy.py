@@ -66,6 +66,11 @@ class Config:
     budget_usd: float
     listen: str
     port: int
+    skill_marker: str
+
+    def has_skill(self, body: bytes) -> bool:
+        in_json = json.dumps(self.skill_marker)[1:-1].encode()
+        return bool(in_json) and in_json in body
 
     def cost(self, usage: Counts) -> float:
         return sum(count * self.prices[kind] for kind, count in usage.items()) / 1_000_000
@@ -117,34 +122,42 @@ def _refuse_reaching_out(content: object) -> None:
             waiting.extend(inner for key, inner in value.items() if key != "input")
 
 
+@dataclass(frozen=True)
+class Opened:
+    asked_for: str
+    has_skill: bool
+    worst_case: float
+
+
 class Ledger:
     def __init__(self, config: Config) -> None:
         self._config = config
         self._lock = threading.RLock()
         self._spent = 0.0
-        self._running: dict[int, tuple[str, float]] = {}
+        self._running: dict[int, Opened] = {}
         self._opened = 0
 
-    def open(self, asked_for: str, worst_case: float) -> int | None:
+    def open(self, call: Opened) -> int | None:
         with self._lock:
-            set_aside = sum(worst for _, worst in self._running.values())
-            if self._spent + set_aside + worst_case > self._config.budget_usd:
+            set_aside = sum(running.worst_case for running in self._running.values())
+            if self._spent + set_aside + call.worst_case > self._config.budget_usd:
                 emit({"event": "limit"})
                 return None
             self._opened += 1
-            self._running[self._opened] = (asked_for, worst_case)
+            self._running[self._opened] = call
             return self._opened
 
     def settle(self, call: int | None, status: int, usage: Counts | None, error: str = "") -> None:
         with self._lock:
             if call is None or call not in self._running:
                 return
-            asked_for, worst_case = self._running.pop(call)
-            cost = worst_case if usage is CHARGE_UNKNOWN else self._config.cost(usage)
+            opened = self._running.pop(call)
+            cost = opened.worst_case if usage is CHARGE_UNKNOWN else self._config.cost(usage)
             self._spent += cost
             counts = {kind: (usage or {}).get(kind, 0) for kind in USAGE_FIELDS.values()}
-            said = {"asked_for": asked_for, "status": status, "error": error}
-            emit({"event": "call", **said, "usage": counts, "cost_usd": cost})
+            said = {"asked_for": opened.asked_for, "status": status, "error": error}
+            paid = {"usage": counts, "cost_usd": cost, "has_skill": opened.has_skill}
+            emit({"event": "call", **said, **paid})
 
     def charge_running_calls_and_stay_locked(self) -> None:
         if self._lock.acquire(timeout=2):
@@ -254,8 +267,9 @@ class Handler(BaseHTTPRequestHandler):
         except Refusal as refusal:
             return self._refuse(400, "invalid_request_error", str(refusal))
         if path == MESSAGES:
+            asked_for = str(request.get("model"))[:MAX_NAME]
             worst_case = config.worst_case(len(body), request["max_tokens"])
-            call = ledger.open(str(request.get("model"))[:MAX_NAME], worst_case)
+            call = ledger.open(Opened(asked_for, config.has_skill(body), worst_case))
             if call is None:
                 return self._refuse(403, "permission_error", "the spending limit is reached")
         connection = connect(config.address)

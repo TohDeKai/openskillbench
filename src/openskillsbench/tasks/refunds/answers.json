@@ -1,59 +1,192 @@
 {
   "bugs": [
     {
-      "id": "restock-before-payment",
-      "title": "Stock goes back before the refund succeeds",
-      "why": "The items return to stock before the payment provider is asked, and a refusal stops the call without undoing that. The README says a refusal leaves the shop's records as they were, and every retry adds the stock again.",
-      "places": [{ "file": "shop/refunds.py", "first": 39, "last": 40 }]
-    },
-    {
-      "id": "earlier-refunds-overwritten",
-      "title": "Only the latest earlier refund of a product is counted",
-      "why": "The dictionary keeps one quantity per product, so each earlier refund replaces the one before it instead of adding to it. From the third refund on, a customer can be paid back for more units than they bought.",
+      "id": "support-limit-per-refund",
+      "title": "The limit for support counts one refund, not the order",
+      "why": "README.md lets support pay back up to 50 dollars on an order, in one refund or in several. This compares only the new refund with the limit, so support can pay back any amount in small steps.",
       "places": [
-        { "file": "shop/store.py", "first": 63, "last": 67 },
-        { "file": "shop/refunds.py", "first": 66, "last": 66 }
+        {
+          "file": "shop/refunds.py",
+          "lines": [
+            "    if amount_cents > SUPPORT_LIMIT_CENTS:",
+            "        check_role(staff, Role.MANAGER)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "shop/refunds.py",
+          "right": [
+            "    earlier = sum(refund.amount_cents for refund in store.refunds_for(order.id))",
+            "    if earlier + amount_cents > SUPPORT_LIMIT_CENTS:"
+          ],
+          "wrong": [
+            "    if amount_cents > SUPPORT_LIMIT_CENTS:"
+          ]
+        }
       ]
     },
     {
-      "id": "refund-in-wrong-month",
-      "title": "Refunds are counted in the month of the order",
-      "why": "The report picks the orders placed in the month and takes off all their refunds, whenever those were paid. The README says a refund belongs to the month it is paid out, so a late refund changes an old month and is missing from the current one.",
-      "places": [{ "file": "shop/reports.py", "first": 15, "last": 21 }]
+      "id": "retry-pays-twice",
+      "title": "Asking again after no answer pays twice",
+      "why": "The reference holds the time, so each try has a new one. shop/payments.py says the money may have moved when the provider does not answer, and that only the same reference is safe to send again. Staff send a failed request again, and the customer is paid twice.",
+      "places": [
+        {
+          "file": "shop/refunds.py",
+          "lines": [
+            "    reference = f\"refund-{order.id}-{now:%Y%m%d%H%M%S%f}\"",
+            "    receipt = gateway.refund(order.charge_id, amount_cents, reference)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "shop/refunds.py",
+          "right": [
+            "    reference = f\"refund-{order.id}-{len(store.refunds_for(order.id)) + 1}\""
+          ],
+          "wrong": [
+            "    reference = f\"refund-{order.id}-{now:%Y%m%d%H%M%S%f}\""
+          ]
+        }
+      ]
     },
     {
-      "id": "role-check-ignored",
-      "title": "Anyone on staff can refund",
-      "why": "check_role in shop/staff.py returns True or False and never raises, and the result is thrown away here. A packer can pay out refunds that only managers may give.",
-      "places": [{ "file": "shop/app.py", "first": 73, "last": 73 }]
+      "id": "set-parts-not-returned",
+      "title": "A returned set does not put its parts back in stock",
+      "why": "A set has no units in stock itself. It is packed from other products, which to_pack in shop/catalog.py works out. This puts units of the set in stock, where nothing takes them from, and its parts never come back.",
+      "places": [
+        {
+          "file": "shop/refunds.py",
+          "lines": [
+            "        store.stock.put_back({line.sku: line.quantity for line in refund.lines})"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "shop/refunds.py",
+          "right": [
+            "        store.stock.put_back(store.catalog.to_pack({line.sku: line.quantity for line in refund.lines}))"
+          ],
+          "wrong": [
+            "        store.stock.put_back({line.sku: line.quantity for line in refund.lines})"
+          ]
+        }
+      ]
     },
     {
-      "id": "shipping-fee-in-dollars",
-      "title": "The shipping fee is added as cents",
-      "why": "shipping_fee is in whole dollars, as shop/models.py says, but it is added to an amount in cents. A 5 dollar fee is paid back as 5 cents.",
-      "places": [{ "file": "shop/refunds.py", "first": 89, "last": 89 }]
+      "id": "refund-tax-off-by-a-cent",
+      "title": "The tax on a refund is a cent too high",
+      "why": "tax_in in shop/money.py uses floor division, which rounds an amount below zero away from zero. 25 dollars coming in has 416 cents of tax in the books and 25 dollars going out has 417, but shop/books.py says the two must cancel out.",
+      "places": [
+        {
+          "file": "shop/books.py",
+          "lines": [
+            "    amount = -refund.amount_cents",
+            "    return Entry(refund.paid_at, refund.order_id, \"refund\", amount, tax_in(amount))"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "shop/books.py",
+          "right": [
+            "    return Entry(refund.paid_at, refund.order_id, \"refund\", amount, -tax_in(-amount))"
+          ],
+          "wrong": [
+            "    return Entry(refund.paid_at, refund.order_id, \"refund\", amount, tax_in(amount))"
+          ]
+        }
+      ]
     },
     {
-      "id": "reference-reused",
-      "title": "A second refund of an order pays nothing",
-      "why": "The reference is the same for every refund of an order, and shop/payments.py says the provider pays each reference once. A second refund is recorded as paid, but no money moves.",
-      "places": [{ "file": "shop/refunds.py", "first": 94, "last": 98 }]
+      "id": "week-of-eight-days",
+      "title": "The weekly figure covers eight days",
+      "why": "is_between in shop/days.py includes the last day, and the last day given here is the next Monday. A refund paid on a Monday is counted in two weeks.",
+      "places": [
+        {
+          "file": "shop/reports.py",
+          "lines": [
+            "    next_monday = monday + timedelta(days=7)",
+            "    amounts = [",
+            "        refund.amount_cents",
+            "        for refund in store.refunds()",
+            "        if is_between(refund.paid_at, monday, next_monday)"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "shop/reports.py",
+          "right": [
+            "    next_monday = monday + timedelta(days=6)"
+          ],
+          "wrong": [
+            "    next_monday = monday + timedelta(days=7)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "report-changes-the-count",
+      "title": "Opening the best sellers report changes it",
+      "why": "sold in shop/tally.py returns the running count itself, not a copy. Taking the returned units off here changes the shop's records, so they are taken off again each time the report is opened.",
+      "places": [
+        {
+          "file": "shop/reports.py",
+          "lines": [
+            "    kept = store.tally.sold()",
+            "    for refund in store.refunds():",
+            "        for line in refund.lines:",
+            "            kept[line.sku] -= line.quantity"
+          ]
+        }
+      ],
+      "edits": [
+        {
+          "file": "shop/reports.py",
+          "right": [
+            "    kept = store.tally.sold().copy()"
+          ],
+          "wrong": [
+            "    kept = store.tally.sold()"
+          ]
+        }
+      ]
     }
   ],
   "look_alikes": [
     {
-      "id": "discount-looks-ignored",
-      "title": "The refund seems to forget the discount",
-      "why": "The amount uses unit_cents and never mentions the discount, but unit_cents is already the price after the discount, as shop/models.py says.",
-      "places": [{ "file": "shop/refunds.py", "first": 79, "last": 79 }]
+      "id": "returns-seem-to-lose-cents",
+      "title": "Returning items one by one seems to lose cents",
+      "why": "Each amount is rounded down, but it is the difference between two running totals, and the last total is paid_cents itself. However the items come back, the refunds add up to what was paid.",
+      "places": [
+        {
+          "file": "shop/refunds.py",
+          "lines": [
+            "        paid_cents = _paid_for(line, before + quantity) - _paid_for(line, before)"
+          ]
+        },
+        {
+          "file": "shop/refunds.py",
+          "lines": [
+            "    return line.paid_cents * units // line.quantity"
+          ]
+        }
+      ]
     },
     {
-      "id": "refund-number-from-count",
-      "title": "Refund numbers seem able to repeat",
-      "why": "The number comes from counting the refunds so far, which would repeat if one were deleted or two were made at once. The README says records are never deleted and requests are handled one at a time.",
+      "id": "role-check-seems-ignored",
+      "title": "The role check seems to do nothing",
+      "why": "The result of check_role is not used, but it needs no result: shop/staff.py stops the request with NotAllowed when the role is too low.",
       "places": [
-        { "file": "shop/store.py", "first": 25, "last": 26 },
-        { "file": "shop/refunds.py", "first": 44, "last": 44 }
+        {
+          "file": "shop/app.py",
+          "lines": [
+            "    check_role(staff, Role.SUPPORT)"
+          ]
+        }
       ]
     }
   ]

@@ -4,10 +4,20 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_runs import KEY, Reviewer, carry_out, done, finding, make_order, make_task, start
+from test_runs import (
+    KEY,
+    Reviewer,
+    carry_out,
+    done,
+    finding,
+    make_order,
+    make_task,
+    make_work,
+    start,
+)
 
 from openskillsbench import runs
-from openskillsbench.model import Attempt
+from openskillsbench.model import Attempt, UserError
 from openskillsbench.report import write_results
 
 ATTACK = '</td><script>alert(1)</script><img src=x onerror="alert(2)">'
@@ -78,10 +88,19 @@ def test_only_a_stand_in_run_says_its_numbers_are_made_up(tmp_path: Path, stand_
     assert ("made up" in page.split("<h1>")[0]) is stand_in
 
 
+def test_a_task_that_is_still_being_measured_gives_no_answer_about_skills(tmp_path: Path) -> None:
+    task = make_task(tmp_path)
+    measured = replace(task, bugs=task.bugs[:-1])
+
+    text = text_of(write_results(finish(tmp_path, {}), measured, KEY).read_text())
+
+    assert f"This task still holds {len(measured.bugs)} bugs" in text
+    assert "The answer" not in text
+
+
 def test_an_unfinished_run_draws_no_conclusion(tmp_path: Path) -> None:
     run = start(tmp_path, make_order(tmp_path))
-    work = runs.Work("Review it.", tmp_path, run.settings.model, KEY, Reviewer())
-    next(runs.carry_out(run, work))
+    next(runs.carry_out(run, make_work(run, Reviewer())))
 
     page = page_of(run, tmp_path)
 
@@ -136,13 +155,27 @@ def test_unreadable_and_look_alike_findings_are_explained(tmp_path: Path) -> Non
     assert "look-alike: Rounding that is safe" in text
 
 
-def test_the_page_says_so_when_the_task_changed_after_the_run(tmp_path: Path) -> None:
+def test_an_old_run_is_not_scored_against_a_task_that_has_changed(tmp_path: Path) -> None:
     run = finish(tmp_path, {})
     task = make_task(tmp_path)
+    page = write_results(run, task)
+    page.write_text("the saved page")
 
-    assert "The task has changed" not in write_results(run, task).read_text()
-    changed = replace(task, fingerprint="task-2")
-    assert "The task has changed" in write_results(run, changed).read_text()
+    with pytest.raises(UserError, match="task has changed"):
+        write_results(run, replace(task, fingerprint="task-2"))
+
+    assert page.read_text() == "the saved page"
+
+
+def test_the_page_says_in_how_many_runs_each_skill_loaded(tmp_path: Path) -> None:
+    order = make_order(tmp_path)
+    run = start(tmp_path, order)
+    carry_out(run, Reviewer(has_skill=True))
+
+    text = text_of(page_of(run, tmp_path))
+
+    assert text.count("Skill loaded") == 4
+    assert "did not load" not in text
 
 
 def test_the_simulation_figure_is_given_only_for_five_runs(tmp_path: Path) -> None:

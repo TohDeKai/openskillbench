@@ -9,6 +9,7 @@ from typing import Any
 
 from shop.models import OrderError
 from shop.orders import cancel_order, place_order, ship_order
+from shop.packing import packing_slip, to_reorder
 from shop.payments import Gateway, PaymentError
 from shop.staff import NotAllowed, Staff
 from shop.store import Store
@@ -52,7 +53,7 @@ def _place(app: App, staff: Staff, body: Body) -> Body:
         customer=_text(body, "customer"),
         items=_items(body),
         delivery=_text(body, "delivery"),
-        discount_percent=_whole_number(body.get("discount_percent", 0), "discount_percent"),
+        coupon=_text(body, "coupon") if "coupon" in body else None,
         now=app.now(),
     )
     return {"order_id": order.id, "total_cents": order.total_cents}
@@ -64,14 +65,24 @@ def _ship(app: App, staff: Staff, body: Body) -> Body:
 
 
 def _cancel(app: App, staff: Staff, body: Body) -> Body:
-    order = cancel_order(app.store, app.gateway, staff, _text(body, "order_id"))
+    order = cancel_order(app.store, app.gateway, staff, _text(body, "order_id"), app.now())
     return {"order_id": order.id}
+
+
+def _slip(app: App, staff: Staff, body: Body) -> Body:
+    return {"rows": packing_slip(app.store, app.store.order(_text(body, "order_id")))}
+
+
+def _reorder(app: App, staff: Staff, body: Body) -> Body:
+    return {"units": to_reorder(app.store, _whole_number(body.get("keep"), "keep"))}
 
 
 ROUTES: dict[str, Callable[[App, Staff, Body], Body]] = {
     "POST /orders": _place,
     "POST /orders/ship": _ship,
     "POST /orders/cancel": _cancel,
+    "GET /orders/slip": _slip,
+    "GET /stock/reorder": _reorder,
 }
 
 

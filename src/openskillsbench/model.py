@@ -61,6 +61,7 @@ class Settings:
     limits: Limits
     runs: int
     task: str
+    problems: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,10 +83,22 @@ class PlannedReview:
     number: int
     setup: SetupId
     run: int
+    problem: str = ""
 
     @property
     def id(self) -> str:
+        if self.problem:
+            return f"{self.number:03d}-{self.problem}-{self.setup}-{self.run}"
         return f"{self.number:02d}-{self.setup}-{self.run}"
+
+
+@dataclass(frozen=True, slots=True)
+class Assignment:
+    """What the agent is asked to do, where, and the file it leaves its answer in."""
+
+    prompt: str
+    workspace: Path
+    answer_file: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,12 +107,14 @@ class Call:
     status: int
     usage: Usage
     cost_usd: float
+    has_skill: bool = False
 
 
 class Outcome(StrEnum):
     FINISHED = "finished"
     TIME_LIMIT = "time limit"
     SPENDING_LIMIT = "spending limit"
+    LENGTH_LIMIT = "length limit"
     ERROR = "error"
 
 
@@ -108,7 +123,7 @@ class Attempt:
     outcome: Outcome
     seconds: float
     transcript: bytes
-    findings: str | None
+    answer: str | None
     detail: str = ""
 
 
@@ -118,6 +133,7 @@ class ReviewRequest:
     review_id: str
     workspace: Path
     prompt: str
+    answer_file: str
     skill: Skill | None
     model: Model
     key: str
@@ -183,6 +199,55 @@ class Score:
     @property
     def bugs_found(self) -> frozenset[str]:
         return frozenset(match.bug for match in self.matches)
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    """One test of a program: what it is given, and the right answer."""
+
+    given: str
+    wanted: str
+
+
+@dataclass(frozen=True, slots=True)
+class Problem:
+    id: str
+    title: str
+    statement: str
+    starter: str
+    # The method to fill in. Empty for a program that reads its input and prints its answer.
+    function: str
+    samples: tuple[Check, ...]
+    hidden: tuple[Check, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemSet:
+    id: str
+    title: str
+    problems: tuple[Problem, ...]
+    is_chosen: bool
+    fingerprint: str
+
+
+class Result(StrEnum):
+    SOLVED = "solved"
+    WRONG = "wrong answer"
+    SLOW = "too slow"
+    CRASHED = "crashed"
+    MISSING = "no program"
+
+
+@dataclass(frozen=True, slots=True)
+class Judgement:
+    result: Result
+    passed: int
+    tests: int
+    slowest: float
+    detail: str
+
+
+AnyTask = Task | ProblemSet
 
 
 class UserError(Exception):

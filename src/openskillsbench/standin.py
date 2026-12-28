@@ -13,30 +13,43 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from openskillsbench.model import Model, Place, Planted, Prices, Task, Usage
+from openskillsbench.model import (
+    AnyTask,
+    Model,
+    Place,
+    Planted,
+    Prices,
+    Problem,
+    ProblemSet,
+    Task,
+    Usage,
+)
+from openskillsbench.problems import prompt_for
+from openskillsbench.problems.made_up import made_up_program
 
-SKILL_LIST = "skills are available for use with the Skill tool"
-SKILL_LINE = re.compile(r"^- ([a-z0-9-]+)(?::|$)", re.MULTILINE)
-FIRST_BUILT_IN_SKILL = "dataviz"
+LOADED_SKILL = re.compile(r"^Base directory for this skill: \S+/([a-z0-9-]+)$", re.MULTILINE)
 
 FIND_RATE_WITHOUT_SKILL = 0.45
 LOWEST_SKILL_RATE = 0.5
 SKILL_RATE_SPREAD = 0.4
-IGNORES_SKILL_RATE = 1 / 6
 LOOK_ALIKE_RATE = 0.25
 INVENTED_RATE = 0.2
 BYTES_PER_TOKEN = 4
 
 
+_Steps = tuple[tuple[str, dict[str, str]], ...]
+
+
 @dataclass(frozen=True, slots=True)
 class _Review:
-    steps: tuple[tuple[str, dict[str, str]], ...]
+    steps: _Steps
     output_tokens: tuple[int, ...]
+    ending: str
 
 
 @dataclass
 class _Provider:
-    task: Task
+    task: AnyTask
     seed: int
     key: str
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -47,16 +60,20 @@ class _Provider:
         conversation = str((request.get("metadata") or {}).get("user_id"))
         with self._lock:
             if conversation not in self._reviews:
-                skill = _user_skill(request) or ""
-                run = self._started.get(skill, 0)
-                self._started[skill] = run + 1
-                chance = random.Random(f"{self.seed}/{skill}/{run}")  # noqa: S311
-                self._reviews[conversation] = _plan(self.task, skill, chance)
+                text = "\n".join(_texts(request.get("messages")))
+                loaded = LOADED_SKILL.search(text)
+                skill = loaded[1] if loaded else ""
+                part = _part(self.task, text)
+                name = f"{skill}/{part.id}" if isinstance(part, Problem) else skill
+                run = self._started.get(name, 0)
+                self._started[name] = run + 1
+                chance = random.Random(f"{self.seed}/{name}/{run}")  # noqa: S311
+                self._reviews[conversation] = _plan(part, skill, chance)
             return self._reviews[conversation]
 
 
 @contextmanager
-def stand_in(task: Task, prices: Prices, seed: int = 0) -> Iterator[tuple[Model, str]]:
+def stand_in(task: AnyTask, prices: Prices, seed: int = 0) -> Iterator[tuple[Model, str]]:
     key = f"stand-in-{secrets.token_hex(16)}"
     provider = _Provider(task, seed, key)
     handler = type("Handler", (_Handler,), {"provider": provider})
@@ -77,13 +94,11 @@ def stand_in(task: Task, prices: Prices, seed: int = 0) -> Iterator[tuple[Model,
             server.shutdown()
 
 
-def _user_skill(request: dict[str, Any]) -> str | None:
-    """Claude Code lists installed skills first, then its own, so only the first one can be the
-    user's."""
-    text = "\n".join(_texts([request.get("system"), request.get("messages")]))
-    _, _, listing = text.partition(SKILL_LIST)
-    first = SKILL_LINE.search(listing)
-    return first[1] if first and first[1] != FIRST_BUILT_IN_SKILL else None
+def _part(task: AnyTask, text: str) -> Task | Problem:
+    """The part of the task that this conversation is about."""
+    if isinstance(task, ProblemSet):
+        return next(problem for problem in task.problems if prompt_for(problem) in text)
+    return task
 
 
 def _texts(content: Any) -> Iterator[str]:
@@ -97,18 +112,30 @@ def _texts(content: Any) -> Iterator[str]:
         yield from _texts(content.get("content"))
 
 
-def _plan(task: Task, skill: str, chance: random.Random) -> _Review:
-    loads_skill = bool(skill) and chance.random() >= IGNORES_SKILL_RATE
-    rate = _find_rate(skill) if loads_skill else FIND_RATE_WITHOUT_SKILL
+def _plan(part: Task | Problem, skill: str, chance: random.Random) -> _Review:
+    rate = _find_rate(skill) if skill else FIND_RATE_WITHOUT_SKILL
+    if isinstance(part, Problem):
+        steps, ending = _solve(part, chance.random() < rate), "The program is in solution.py."
+    else:
+        steps, ending = _look_for_bugs(part, rate, chance), "The review is in findings.json."
+    effort = 1.6 if skill else 1.0
+    tokens = tuple(int(chance.randint(300, 1500) * effort) for _ in range(len(steps) + 1))
+    return _Review(steps, tokens, ending)
+
+
+def _look_for_bugs(task: Task, rate: float, chance: random.Random) -> _Steps:
     findings = json.dumps(_draw_findings(task, rate, chance), indent=2)
-    steps = (
-        *([("Skill", {"skill": skill})] if loads_skill else []),
+    return (
         ("Bash", {"command": "git diff HEAD", "description": "Show the change"}),
         ("Write", {"file_path": "/work/findings.json", "content": findings}),
     )
-    effort = 1.6 if loads_skill else 1.0
-    tokens = tuple(int(chance.randint(300, 1500) * effort) for _ in range(len(steps) + 1))
-    return _Review(steps, tokens)
+
+
+def _solve(problem: Problem, solves: bool) -> _Steps:
+    program = {"file_path": "/work/solution.py", "content": made_up_program(problem, solves)}
+    # Claude Code lets a file be written over only after it was read.
+    starter = (("Read", {"file_path": "/work/solution.py"}),) if problem.function else ()
+    return (("Read", {"file_path": "/work/problem.md"}), *starter, ("Write", program))
 
 
 def _find_rate(skill: str) -> float:
@@ -196,7 +223,7 @@ def _count_results(request: dict[str, Any]) -> int:
 
 def _block(review: _Review, done: int) -> dict[str, Any]:
     if done >= len(review.steps):
-        return {"type": "text", "text": "The review is in findings.json."}
+        return {"type": "text", "text": review.ending}
     name, arguments = review.steps[done]
     call = f"toolu_{secrets.token_hex(8)}"
     return {"type": "tool_use", "id": call, "name": name, "input": arguments}

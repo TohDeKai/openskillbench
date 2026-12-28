@@ -1,19 +1,18 @@
-"""Figures for the monthly books."""
+"""Figures for the owners."""
 
 from __future__ import annotations
 
-from shop.models import Order
+from shop.days import month_days
 from shop.store import Store
 
 
 def monthly_revenue(store: Store, year: int, month: int) -> int:
-    """Cents taken in one month."""
-    return sum(order.total_cents for order in _orders_placed_in(store, year, month))
+    """Cents that came in during a month, less what went back out."""
+    return sum(entry.amount_cents for entry in store.books.entries(*month_days(year, month)))
 
 
-def _orders_placed_in(store: Store, year: int, month: int) -> list[Order]:
-    return [
-        order
-        for order in store.orders()
-        if not order.is_cancelled and (order.placed_at.year, order.placed_at.month) == (year, month)
-    ]
+def best_sellers(store: Store, count: int) -> list[tuple[str, int]]:
+    """The products that sold most, each with its units."""
+    sold = store.tally.sold()
+    ranked = sorted(sold.items(), key=lambda item: (-item[1], item[0]))
+    return ranked[:count]

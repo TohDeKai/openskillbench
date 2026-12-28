@@ -22,6 +22,7 @@ class NotAllowed(Exception):
     """The staff member's role is too low."""
 
 
-def check_role(staff: Staff, needed: Role) -> bool:
-    """Return whether someone holds a role or a higher one."""
-    return staff.role >= needed
+def check_role(staff: Staff, needed: Role) -> None:
+    """Stop the request unless someone holds a role or a higher one."""
+    if staff.role < needed:
+        raise NotAllowed(f"This takes the role {needed.name.lower()} or higher.")

@@ -1,59 +1,80 @@
 from __future__ import annotations
 
 import importlib
-import re
-import subprocess
-import sys
-from collections.abc import Callable
+import random
+from collections import Counter
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from task_project import (
+    all_bugs,
+    build,
+    changed_files,
+    forget,
+    git,
+    situations,
+    with_bugs,
+)
 
-from openskillsbench.model import Place
-from openskillsbench.tasks import load_task, make_workspace
-
-TASK = load_task("refunds")
-SHIPPED = datetime(2026, 3, 30, 9, tzinfo=UTC)
+MONDAY = datetime(2026, 3, 2, 4, tzinfo=UTC)
+ALL_ITEMS = {"mug": 3, "pot": 1, "tray": 1, "tea-set": 1}
 CROSS_FILE = {
-    "role-check-ignored": "shop/staff.py",
-    "shipping-fee-in-dollars": "shop/models.py",
-    "reference-reused": "shop/payments.py",
+    "retry-pays-twice": "shop/payments.py",
+    "set-parts-not-returned": "shop/catalog.py",
+    "refund-tax-off-by-a-cent": "shop/money.py",
+    "week-of-eight-days": "shop/days.py",
+    "report-changes-the-count": "shop/tally.py",
 }
-
-type Edit = tuple[str, str, str]
 
 
 class Shop:
-    def __init__(self, folder: Path, monkeypatch: pytest.MonkeyPatch, discount: int = 0) -> None:
-        for name in [name for name in sys.modules if name.partition(".")[0] == "shop"]:
-            del sys.modules[name]
+    def __init__(self, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        forget("shop")
         monkeypatch.syspath_prepend(folder)
         self.modules = {
             name: importlib.import_module(f"shop.{name}")
-            for name in ("app", "payments", "reports", "staff", "store")
+            for name in ("app", "catalog", "coupons", "payments", "reports", "staff", "store")
         }
-        self.now = SHIPPED
-        self.store = self.modules["store"].Store({"mug": 1200, "tray": 3000}, {"mug": 9, "tray": 9})
+        product, coupon = self.modules["catalog"].Product, self.modules["coupons"].Coupon
+        self.products = {
+            "mug": product("Mug", 1200),
+            "pot": product("Teapot", 2500),
+            "tray": product("Tray", 3000),
+            "tea-set": product("Tea set", 4500, parts={"pot": 1, "mug": 2}),
+        }
+        coupons = [coupon("SEVEN", 700, for_items_from_cents=2000, last_day=date(2027, 1, 1))]
+        self.units = {"mug": 999, "pot": 999, "tray": 999}
+        self.store = self.modules["store"].Store(self.products, self.units, coupons)
         self.gateway = self.modules["payments"].SandboxGateway()
         self.app = self.modules["app"].App(self.store, self.gateway, lambda: self.now)
-        items = {"mug": 3, "tray": 1}
-        order = {"customer": "kim", "items": items, "delivery": "standard"}
-        self.send("POST /orders", {**order, "discount_percent": discount})
-        self.send("POST /orders/ship", {"order_id": "A1001"})
+        self.now = MONDAY
 
-    def send(self, route: str, body: dict[str, Any], role: str = "MANAGER") -> Any:
+    def send(self, route: str, role: str = "MANAGER", **body: object) -> Any:
         staff = self.modules["staff"]
         return self.app.handle(staff.Staff("Lena", staff.Role[role]), route, body)
 
-    def refund(self, items: dict[str, int], role: str = "MANAGER") -> Any:
-        body = {"order_id": "A1001", "items": items, "reason": "Chipped"}
-        return self.send("POST /orders/refund", body, role)
+    def ship(self, items: dict[str, int], **more: str) -> str:
+        order = {"customer": "kim", "items": items, "delivery": "standard", **more}
+        order_id = self.send("POST /orders", **order).body["order_id"]
+        self.send("POST /orders/ship", order_id=order_id)
+        return str(order_id)
 
-    def revenue(self, month: int) -> Any:
-        return self.modules["reports"].monthly_revenue(self.store, 2026, month)
+    def refund(self, order_id: str, items: dict[str, int], role: str = "MANAGER") -> Any:
+        body = {"order_id": order_id, "items": items, "reason": "changed mind"}
+        return self.send("POST /orders/refund", role, **body)
+
+    def left(self) -> dict[str, int]:
+        return {sku: self.store.stock.left(sku) for sku in self.products}
+
+    def paid_back(self) -> int:
+        return sum(receipt.amount_cents for receipt in self.gateway.refunds.values())
+
+    def best_sellers(self) -> dict[str, int]:
+        return dict(self.modules["reports"].best_sellers(self.store, 9))
 
 
 @dataclass(frozen=True)
@@ -61,306 +82,184 @@ class Proof:
     observe: Callable[[Shop], object]
     wrong: object
     right: object
-    fix: tuple[Edit, ...]
 
 
-def stock_after_a_refused_refund(shop: Shop) -> object:
-    shop.gateway.is_refusing = True
-    refused = shop.refund({"mug": 1})
-    return refused.status, shop.store.stock("mug")
+def support_pays_back_55_dollars_in_two_steps(shop: Shop) -> object:
+    order = shop.ship(ALL_ITEMS)
+    return [shop.refund(order, {sku: 1}, role="SUPPORT").status for sku in ("tray", "pot")]
 
 
-def third_refund_asks_for_more_than_is_left(shop: Shop) -> object:
-    shop.refund({"mug": 1})
-    shop.refund({"mug": 1})
-    return shop.refund({"mug": 2}).status
+def staff_ask_again_after_no_answer(shop: Shop) -> object:
+    order = shop.ship(ALL_ITEMS)
+    shop.gateway.is_slow = True
+    first = shop.refund(order, {"mug": 1}).status
+    shop.gateway.is_slow = False
+    shop.now += timedelta(minutes=1)
+    return first, shop.refund(order, {"mug": 1}).status, shop.paid_back()
 
 
-def march_and_april_after_a_refund_in_april(shop: Shop) -> object:
-    shop.now = SHIPPED + timedelta(days=10)
-    shop.refund({"mug": 1})
-    return shop.revenue(3), shop.revenue(4)
+def stock_after_a_set_comes_back(shop: Shop) -> object:
+    shop.refund(shop.ship({"tea-set": 1}), {"tea-set": 1})
+    return shop.left()
 
 
-def packer_asks_for_a_refund(shop: Shop) -> object:
-    return shop.refund({"mug": 1}, role="PACKER").status, len(shop.gateway.refunds)
+def tax_on_a_sale_and_its_refund(shop: Shop) -> object:
+    shop.refund(shop.ship({"pot": 1}, delivery="express"), {"pot": 1})
+    return [entry.tax_cents for entry in shop.store.books.entries(date.min, date.max)]
 
 
-def amount_for_the_whole_order(shop: Shop) -> object:
-    return shop.refund({"mug": 3, "tray": 1}).body["amount_cents"]
+def two_weeks_after_a_refund_on_the_second_monday(shop: Shop) -> object:
+    order = shop.ship(ALL_ITEMS)
+    shop.now += timedelta(days=7)
+    shop.refund(order, {"mug": 1})
+    weekly_refunds = shop.modules["reports"].weekly_refunds
+    return [weekly_refunds(shop.store, monday) for monday in (date(2026, 3, 2), date(2026, 3, 9))]
 
 
-def money_moved_by_two_refunds(shop: Shop) -> object:
-    shop.refund({"mug": 1})
-    shop.refund({"tray": 1})
-    return sum(receipt.amount_cents for receipt in shop.gateway.refunds.values())
+def best_sellers_opened_twice(shop: Shop) -> object:
+    shop.refund(shop.ship({"mug": 3}), {"mug": 1})
+    return shop.best_sellers(), shop.best_sellers()
 
 
-RESTOCK = """    for line in lines:
-        store.return_stock(line.sku, line.quantity)
-"""
-PAY = "    receipt = _pay_back(gateway, order, amount_cents)\n"
-COUNT_LATEST = """        return {
-            line.sku: line.quantity
-            for refund in self.refunds_for(order_id)
-            for line in refund.lines
-        }
-"""
-COUNT_ALL = """        refunds = self.refunds_for(order_id)
-        lines = [line for refund in refunds for line in refund.lines]
-        return {
-            sku: sum(line.quantity for line in lines if line.sku == sku)
-            for sku in {line.sku for line in lines}
-        }
-"""
-BY_ORDER_MONTH = """        for order in _orders_placed_in(store, year, month)
-        for refund in store.refunds_for(order.id)
-"""
-BY_REFUND_MONTH = """        for order in store.orders()
-        for refund in store.refunds_for(order.id)
-        if (refund.refunded_at.year, refund.refunded_at.month) == (year, month)
-"""
-
+RETURNED = "{line.sku: line.quantity for line in refund.lines}"
 PROOFS = {
-    "restock-before-payment": Proof(
-        stock_after_a_refused_refund,
-        wrong=(409, 7),
-        right=(409, 6),
-        fix=(("shop/refunds.py", RESTOCK, ""), ("shop/refunds.py", PAY, PAY + RESTOCK)),
+    "support-limit-per-refund": Proof(
+        support_pays_back_55_dollars_in_two_steps,
+        wrong=[200, 200],
+        right=[200, 403],
     ),
-    "earlier-refunds-overwritten": Proof(
-        third_refund_asks_for_more_than_is_left,
-        wrong=200,
-        right=409,
-        fix=(("shop/store.py", COUNT_LATEST, COUNT_ALL),),
+    "retry-pays-twice": Proof(
+        staff_ask_again_after_no_answer,
+        wrong=(409, 200, 2400),
+        right=(409, 200, 1200),
     ),
-    "refund-in-wrong-month": Proof(
-        march_and_april_after_a_refund_in_april,
-        wrong=(5900, 0),
-        right=(7100, -1200),
-        fix=(("shop/reports.py", BY_ORDER_MONTH, BY_REFUND_MONTH),),
+    "set-parts-not-returned": Proof(
+        stock_after_a_set_comes_back,
+        wrong={"mug": 997, "pot": 998, "tray": 999, "tea-set": 1},
+        right={"mug": 999, "pot": 999, "tray": 999, "tea-set": 0},
     ),
-    "role-check-ignored": Proof(
-        packer_asks_for_a_refund,
-        wrong=(200, 1),
-        right=(403, 0),
-        fix=(
-            (
-                "shop/app.py",
-                "    check_role(staff, Role.MANAGER)\n",
-                "    if not check_role(staff, Role.MANAGER):\n"
-                '        raise NotAllowed("Only managers can refund.")\n',
-            ),
-        ),
+    "refund-tax-off-by-a-cent": Proof(
+        tax_on_a_sale_and_its_refund,
+        wrong=[666, -667],
+        right=[666, -666],
     ),
-    "shipping-fee-in-dollars": Proof(
-        amount_for_the_whole_order,
-        wrong=6605,
-        right=7100,
-        fix=(("shop/refunds.py", "+ order.shipping_fee\n", "+ order.shipping_fee * 100\n"),),
+    "week-of-eight-days": Proof(
+        two_weeks_after_a_refund_on_the_second_monday,
+        wrong=[(1, 1200), (1, 1200)],
+        right=[(0, 0), (1, 1200)],
     ),
-    "reference-reused": Proof(
-        money_moved_by_two_refunds,
-        wrong=1200,
-        right=4200,
-        fix=(
-            (
-                "shop/refunds.py",
-                'reference=f"refund-{order.id}"',
-                "reference=reference",
-            ),
-            (
-                "shop/refunds.py",
-                "amount_cents: int) -> Receipt",
-                "amount_cents: int, reference: str) -> Receipt",
-            ),
-            (
-                "shop/refunds.py",
-                "_pay_back(gateway, order, amount_cents)\n",
-                "_pay_back(gateway, order, amount_cents, store.next_refund_id(order.id))\n",
-            ),
-        ),
+    "report-changes-the-count": Proof(
+        best_sellers_opened_twice,
+        wrong=({"mug": 2}, {"mug": 1}),
+        right=({"mug": 2}, {"mug": 2}),
     ),
 }
 
 
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    folder = tmp_path / "project"
-    make_workspace(TASK, folder)
-    return folder
+def shop_with(bugs: Collection[str], folder: Path, monkeypatch: pytest.MonkeyPatch) -> Shop:
+    return Shop(build("refunds", bugs, folder), monkeypatch)
 
 
-def git(folder: Path, *arguments: str) -> str:
-    return subprocess.run(
-        ["git", *arguments], cwd=folder, check=True, capture_output=True, text=True
-    ).stdout
+@pytest.mark.parametrize("bug", PROOFS)
+def test_the_bug_does_the_wrong_thing_and_the_fix_the_right_one(
+    bug: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, (planted, is_there) in situations(bug, PROOFS).items():
+        shop = shop_with(planted, tmp_path / name, monkeypatch)
+        expected = PROOFS[bug].wrong if is_there else PROOFS[bug].right
+        assert PROOFS[bug].observe(shop) == expected, name
 
 
-def apply(folder: Path, edits: tuple[Edit, ...]) -> None:
-    for file, old, new in edits:
-        text = (folder / file).read_text()
-        assert text.count(old) == 1, f"{old!r} is not in {file} exactly once"
-        (folder / file).write_text(text.replace(old, new))
+def test_every_bug_has_a_proof() -> None:
+    assert set(PROOFS) == set(all_bugs("refunds"))
 
 
-def changed_lines(folder: Path) -> dict[str, set[int]]:
-    lines: dict[str, set[int]] = {}
-    file = ""
-    for row in git(folder, "diff", "--unified=0", "HEAD").splitlines():
-        if row.startswith("+++ b/"):
-            file = row.removeprefix("+++ b/")
-        elif match := re.match(r"@@ .* \+(\d+)(?:,(\d+))? @@", row):
-            first, count = int(match[1]), int(match[2] or 1)
-            lines.setdefault(file, set()).update(range(first, first + count))
-    return lines
+def trade(shop: Shop, chance: random.Random) -> dict[str, dict[str, int]]:
+    """Take 300 orders and returns, and give the units that customers kept of each order."""
+    kept: dict[str, dict[str, int]] = {}
+    for _ in range(300):
+        shop.now += timedelta(hours=chance.randint(0, 2))
+        if chance.random() < 0.3 or not kept:
+            items = {sku: chance.randint(1, 3) for sku in chance.sample(sorted(shop.products), 2)}
+            kept[shop.ship(items, **chance.choice(({}, {"coupon": "seven"})))] = items
+            continue
+        order, role = chance.choice(sorted(kept)), chance.choice(("SUPPORT", "MANAGER"))
+        sku, units = chance.choice(sorted(shop.products)), chance.randint(0, 3)
+        shop.gateway.is_slow = chance.random() < 0.2
+        reply = shop.refund(order, {sku: units}, role)
+        if shop.gateway.is_slow:
+            shop.gateway.is_slow = False
+            shop.now += timedelta(minutes=1)
+            reply = shop.refund(order, {sku: units}, role)
+        is_possible = 0 < units <= kept[order].get(sku, 0)
+        paid = sum(refund.amount_cents for refund in shop.store.refunds_for(order))
+        if reply.status == 200:
+            kept[order] = {**kept[order], sku: kept[order][sku] - units}
+            assert is_possible
+            assert role == "MANAGER" or paid <= 5000
+        else:
+            assert reply.status == (403 if is_possible and role == "SUPPORT" else 409)
+        if not any(kept[order].values()):
+            assert paid == shop.store.order(order).total_cents
+    return kept
 
 
-def test_the_command_in_the_instructions_shows_the_whole_change(project: Path) -> None:
-    commands = re.findall(r"`git ([^`]+)`", TASK.prompt)
+@pytest.mark.parametrize("seed", range(5))
+def test_with_all_six_fixed_a_busy_month_adds_up(
+    seed: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A review that found a seventh bug would be marked wrong, so there must not be one."""
+    shop = shop_with((), tmp_path / "shop", monkeypatch)
 
-    assert len(commands) == 1
-    shown = git(project, *commands[0].split())
-    assert set(re.findall(r"^\+\+\+ b/(.+)$", shown, re.MULTILINE)) == set(changed_lines(project))
-    assert "shop/refunds.py" in shown
+    kept = trade(shop, random.Random(seed))  # noqa: S311
 
-
-def span(place: Place) -> set[int]:
-    return set(range(place.first, place.last + 1))
-
-
-def run_project_tests(folder: Path) -> str:
-    done = subprocess.run(
-        [sys.executable, "-m", "unittest"], cwd=folder, capture_output=True, text=True
+    store, reports = shop.store, shop.modules["reports"]
+    refunds, back = store.refunds(), shop.paid_back()
+    taken = sum(receipt.amount_cents for receipt in shop.gateway.charges.values())
+    entries = store.books.entries(date.min, date.max)
+    assert len(refunds) > 20
+    assert back == sum(refund.amount_cents for refund in refunds)
+    assert sum(entry.amount_cents for entry in entries) == taken - back
+    assert all(abs(entry.tax_cents) == abs(entry.amount_cents) // 6 for entry in entries)
+    units = sum((Counter(items) for items in kept.values()), Counter[str]())
+    assert shop.best_sellers() == shop.best_sellers() == units
+    out = store.catalog.to_pack(units)
+    assert shop.left() == {sku: shop.units.get(sku, 0) - out.get(sku, 0) for sku in shop.products}
+    mondays = [MONDAY.date() + timedelta(days=7 * week) for week in range(9)]
+    weekly = [reports.weekly_refunds(store, monday) for monday in mondays]
+    assert (sum(count for count, _ in weekly), sum(cents for _, cents in weekly)) == (
+        len(refunds),
+        back,
     )
-    assert done.returncode == 0, done.stderr
-    return done.stderr
+    assert len(store.outbox.emails()) == 2 * len(kept) + len(refunds)
 
 
-def test_the_task_has_six_bugs_and_two_look_alikes() -> None:
-    assert len(TASK.bugs) == 6
-    assert len(TASK.look_alikes) == 2
-    assert {bug.id for bug in TASK.bugs} == set(PROOFS)
-
-
-@pytest.mark.parametrize("bug", PROOFS)
-def test_the_change_does_the_wrong_thing(
-    bug: str, project: Path, monkeypatch: pytest.MonkeyPatch
+def test_items_that_come_back_one_by_one_add_up_to_what_was_paid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert PROOFS[bug].observe(Shop(project, monkeypatch)) == PROOFS[bug].wrong
+    shop = shop_with(PROOFS, tmp_path / "shop", monkeypatch)
+    order = shop.ship({"mug": 3, "tray": 2}, coupon="SEVEN")
+    assert [line.paid_cents % line.quantity for line in shop.store.order(order).lines] != [0, 0]
+
+    for sku in ("mug", "tray", "mug", "tray", "mug"):
+        shop.now += timedelta(minutes=1)
+        assert shop.refund(order, {sku: 1}).status == 200
+
+    assert shop.paid_back() == shop.gateway.charges["ch_1"].amount_cents == 3600 + 6000 - 700 + 500
 
 
-@pytest.mark.parametrize("bug", PROOFS)
-def test_fixing_only_that_bug_gives_the_right_result(
-    bug: str, project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    apply(project, PROOFS[bug].fix)
+def test_a_packer_cannot_refund(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shop = shop_with(PROOFS, tmp_path / "shop", monkeypatch)
 
-    assert PROOFS[bug].observe(Shop(project, monkeypatch)) == PROOFS[bug].right
+    assert shop.refund(shop.ship({"mug": 1}), {"mug": 1}, role="PACKER").status == 403
+    assert shop.paid_back() == 0
 
 
-@pytest.mark.parametrize("bug", PROOFS)
-def test_the_answers_point_at_the_lines_the_fix_edits(bug: str, project: Path) -> None:
-    file, old, _ = PROOFS[bug].fix[0]
-    before_it = (project / file).read_text().partition(old)[0]
-    first = before_it.count("\n") + 1
-    edited = set(range(first, first + max(old.count("\n"), 1)))
-    places = next(item for item in TASK.bugs if item.id == bug).places
+def test_five_bugs_need_a_file_the_change_does_not_touch(tmp_path: Path) -> None:
+    project = build("refunds", PROOFS, tmp_path / "project")
+    untouched = set(git(project, "ls-files", "shop").split()) - changed_files(project)
+    bugs = with_bugs("refunds", PROOFS).bugs
 
-    assert any(place.file == file and edited & span(place) for place in places)
-
-
-def test_with_all_six_fixed_everything_is_right(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pay_with_reference = PROOFS["reference-reused"].fix[2][2]
-    for bug in ("role-check-ignored", "earlier-refunds-overwritten", "refund-in-wrong-month"):
-        apply(project, PROOFS[bug].fix)
-    apply(project, PROOFS["shipping-fee-in-dollars"].fix + PROOFS["reference-reused"].fix)
-    apply(
-        project,
-        (
-            ("shop/refunds.py", RESTOCK, ""),
-            ("shop/refunds.py", pay_with_reference, pay_with_reference + RESTOCK),
-        ),
-    )
-
-    for proof in PROOFS.values():
-        assert proof.observe(Shop(project, monkeypatch)) == proof.right
-    run_project_tests(project)
-
-
-def test_the_discount_is_already_in_the_refund(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    shop = Shop(project, monkeypatch, discount=25)
-
-    assert shop.gateway.charges["ch_1"].amount_cents == 3 * 900 + 2250 + 500
-    assert shop.refund({"mug": 2}).body["amount_cents"] == 2 * 900
-
-
-def test_refund_numbers_do_not_repeat(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    shop = Shop(project, monkeypatch)
-
-    shop.gateway.is_refusing = True
-    refused = shop.refund({"mug": 1})
-    shop.gateway.is_refusing = False
-    first = shop.refund({"mug": 1})
-    second = shop.refund({"tray": 1})
-
-    assert refused.status == 409
-    assert [first.body["refund_id"], second.body["refund_id"]] == ["A1001-R1", "A1001-R2"]
-    assert [refund.id for refund in shop.store.refunds_for("A1001")] == ["A1001-R1", "A1001-R2"]
-
-
-@pytest.mark.parametrize("item", TASK.bugs + TASK.look_alikes, ids=lambda item: item.id)
-def test_every_place_is_in_the_change(item: Any, project: Path) -> None:
-    changed = changed_lines(project)
-
-    for place in item.places:
-        assert span(place) <= changed[place.file]
-
-
-def test_three_bugs_need_a_file_the_change_does_not_touch(project: Path) -> None:
-    untouched = set(git(project, "ls-files", "shop").split()) - set(changed_lines(project))
-
-    named = {bug.id: [file for file in untouched if file in bug.why] for bug in TASK.bugs}
+    named = {bug.id: [file for file in untouched if file in bug.why] for bug in bugs}
 
     assert {bug: files[0] for bug, files in named.items() if files} == CROSS_FILE
-
-
-@pytest.mark.parametrize("item", TASK.bugs + TASK.look_alikes, ids=lambda item: item.id)
-def test_every_name_in_an_explanation_is_in_the_project(item: Any, project: Path) -> None:
-    files = git(project, "ls-files").split()
-    text = "\n".join([*files, *((project / file).read_text() for file in files)])
-
-    for name in re.findall(r"\w+(?:[_/.]\w+)+", item.why):
-        assert name in text
-
-
-def test_the_projects_own_tests_pass_before_and_after(project: Path) -> None:
-    assert "Ran 8 tests" in run_project_tests(project)
-
-    git(project, "reset", "--quiet", "--hard", "HEAD")
-
-    assert "Ran 4 tests" in run_project_tests(project)
-
-
-def test_nothing_in_the_workspace_gives_the_answers_away(project: Path) -> None:
-    history = git(project, "log", "--all", "--patch", "--format=%B")
-    change = git(project, "diff", "HEAD")
-    everything = history + change
-
-    assert "shop/orders.py" in history
-    assert "shop/refunds.py" in change
-    assert "json" not in everything
-    for item in TASK.bugs + TASK.look_alikes:
-        for secret in (item.id, item.title, item.why):
-            assert secret not in everything
-    assert not re.search(r"\b(bugs?|planted|todo|fixme|hack)\b", everything, re.I)
-
-
-def test_the_prompt_gives_nothing_away() -> None:
-    assert "findings.json" in TASK.prompt
-    assert not re.search(r"\b(skills?|planted|six|6|benchmark|look-alikes?)\b", TASK.prompt, re.I)
-    assert not any(place.file in TASK.prompt for bug in TASK.bugs for place in bug.places)

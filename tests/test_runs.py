@@ -12,6 +12,7 @@ import pytest
 
 from openskillsbench import runs
 from openskillsbench.model import (
+    Assignment,
     Attempt,
     Call,
     Limits,
@@ -20,14 +21,17 @@ from openskillsbench.model import (
     Place,
     Planted,
     Prices,
+    Problem,
+    ProblemSet,
     ReviewRequest,
+    RunReview,
     Settings,
     Skill,
     Task,
     Usage,
     UserError,
 )
-from openskillsbench.summary import make_setups
+from openskillsbench.results import make_setups
 
 KEY = "fake-key-123"
 IMAGE = "sha256:1"
@@ -67,19 +71,20 @@ def finding(bug: int, problem: str = "wrong") -> dict[str, object]:
 
 
 class Reviewer:
-    def __init__(self, *attempts: Attempt, cost: float = 0.1) -> None:
+    def __init__(self, *attempts: Attempt, cost: float = 0.1, has_skill: bool = False) -> None:
         self.attempts = list(attempts)
         self.cost = cost
+        self.has_skill = has_skill
         self.requests: list[ReviewRequest] = []
 
     def __call__(self, request: ReviewRequest, on_call: Callable[[Call], None]) -> Attempt:
         self.requests.append(request)
-        on_call(Call("flash", 200, Usage(10, 20, 30, 40), self.cost))
+        on_call(Call("flash", 200, Usage(10, 20, 30, 40), self.cost, self.has_skill))
         return self.attempts.pop(0) if self.attempts else done()
 
 
-def done(findings: str | None = "[]", transcript: bytes = b"{}\n") -> Attempt:
-    return Attempt(Outcome.FINISHED, 90.0, transcript, findings)
+def done(answer: str | None = "[]", transcript: bytes = b"{}\n") -> Attempt:
+    return Attempt(Outcome.FINISHED, 90.0, transcript, answer)
 
 
 def stopped(outcome: Outcome, detail: str = "") -> Attempt:
@@ -91,8 +96,29 @@ def start(tmp_path: Path, order: runs.Order) -> runs.Run:
 
 
 def carry_out(run: runs.Run, reviewer: Reviewer) -> list[runs.SavedReview]:
-    work = runs.Work("Review it.", run.folder, run.settings.model, KEY, reviewer)
-    return list(runs.carry_out(run, work))
+    return list(runs.carry_out(run, make_work(run, reviewer)))
+
+
+def make_work(run: runs.Run, reviewer: RunReview) -> runs.Work:
+    given = Assignment("Review it.", run.folder, "findings.json")
+    return runs.Work(lambda planned: given, run.settings.model, KEY, reviewer)
+
+
+def test_every_problem_is_tried_by_every_setup_in_a_mixed_order(tmp_path: Path) -> None:
+    problems = tuple(Problem(f"p{n}", f"Problem {n}", "", "", "", (), ()) for n in range(3))
+    chosen = ProblemSet("set", "Some problems", problems, True, "set-1")
+    order = replace(make_order(tmp_path), task=chosen)
+    order = replace(order, settings=replace(order.settings, problems=("p0", "p1", "p2")))
+    run = start(tmp_path, order)
+
+    saved = carry_out(run, Reviewer())
+
+    tries = Counter((it.planned.problem, it.planned.setup) for it in saved)
+    assert tries == {(p.id, setup): 2 for p in problems for setup in ("none", "a", "b")}
+    assert [it.planned.problem for it in saved] != sorted(it.planned.problem for it in saved)
+    first = saved[0].planned
+    assert first.id == f"001-{first.problem}-{first.setup}-{first.run}"
+    assert runs.load_run(run.folder) == run
 
 
 def test_every_setup_is_reviewed_the_same_number_of_times_in_a_mixed_order(tmp_path: Path) -> None:
@@ -137,6 +163,17 @@ def test_a_finished_run_is_not_continued_but_an_unfinished_one_is(tmp_path: Path
     assert runs.find_unfinished(root, order) == again
 
 
+def test_the_reviews_without_a_skill_can_run_first_and_are_not_repeated(tmp_path: Path) -> None:
+    run = start(tmp_path, make_order(tmp_path, runs_each=2))
+    work = make_work(run, Reviewer())
+
+    first = list(runs.carry_out(run, work, only="none"))
+    rest = carry_out(run, Reviewer())
+
+    assert [review.planned.setup for review in first] == ["none", "none"]
+    assert Counter(review.planned.setup for review in rest) == {"a": 2, "b": 2}
+
+
 def test_limits_and_prices_can_change_during_a_run_but_nothing_else_can(tmp_path: Path) -> None:
     order = make_order(tmp_path)
     run = start(tmp_path, order)
@@ -170,7 +207,7 @@ CHILD = """
 import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from test_runs import KEY, Reviewer
+from test_runs import Reviewer, make_work
 from openskillsbench import runs
 run = runs.load_run(Path(sys.argv[2]))
 hang_at = int(sys.argv[3])
@@ -182,7 +219,7 @@ class Slow(Reviewer):
             time.sleep(60)
         return attempt
 with runs.hold(run):
-    work = runs.Work("Review it.", run.folder, run.settings.model, KEY, Slow())
+    work = make_work(run, Slow())
     list(runs.carry_out(run, work))
 """
 
@@ -248,7 +285,7 @@ def test_the_total_limit_cuts_the_last_review_short_and_raising_it_goes_on(tmp_p
     run = start(tmp_path, order)
     reviewer = Reviewer(done(), stopped(Outcome.SPENDING_LIMIT), cost=0.3)
 
-    with pytest.raises(UserError, match=r"\$0\.50 is reached, with 1 of 3"):
+    with pytest.raises(UserError, match=r"\$0\.50 is reached, with 1 finished"):
         carry_out(run, reviewer)
 
     assert [r.budget_usd for r in reviewer.requests] == pytest.approx([0.4, 0.2])
@@ -303,7 +340,7 @@ def test_two_failures_stop_the_run_with_the_reason_but_never_the_key(tmp_path: P
 
 
 @pytest.mark.parametrize(
-    "attempt", [done(findings=f'["{KEY}"]'), done(transcript=f"token {KEY}".encode())]
+    "attempt", [done(answer=f'["{KEY}"]'), done(transcript=f"token {KEY}".encode())]
 )
 def test_nothing_that_holds_the_key_is_written(tmp_path: Path, attempt: Attempt) -> None:
     run = start(tmp_path, make_order(tmp_path, runs_each=1))
@@ -358,7 +395,7 @@ def test_a_limit_too_low_for_one_call_stops_the_run_instead_of_scoring_zero(
         on_call(Call("flash", 429, Usage(), 0.0))
         return stopped(Outcome.SPENDING_LIMIT)
 
-    work = runs.Work("Review it.", run.folder, run.settings.model, KEY, refused)
+    work = make_work(run, refused)
     with pytest.raises(UserError, match=r"\$0\.01.*per_review"):
         list(runs.carry_out(run, work))
 

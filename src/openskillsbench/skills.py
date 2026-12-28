@@ -91,8 +91,8 @@ def _check_loadable(fields: dict[str, Any]) -> None:
             f"description in SKILL.md is {len(description)} characters. "
             f"The most allowed is {MAX_DESCRIPTION}."
         )
-    if str(fields.get("disable-model-invocation", False)).lower() == "true":
+    if str(fields.get("user-invocable", True)).lower() == "false":
         raise UserError(
-            "disable-model-invocation in SKILL.md is on, so Claude Code would never load the "
-            "skill by itself and the comparison would measure nothing. Take that line out."
+            "user-invocable in SKILL.md is off, so Claude Code would refuse to start the skill by "
+            "its name, which is how each review starts. Take that line out of a copy and use that."
         )

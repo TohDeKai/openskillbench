@@ -12,6 +12,7 @@ from proxy_harness import (
     KEY,
     MESSAGE,
     SCRIPT,
+    SKILL_MARKER,
     START,
     STREAM_COST,
     WHOLE_STREAM,
@@ -70,7 +71,32 @@ def test_swaps_in_the_real_key_and_model_and_reports_the_cost(
         "error": "",
         "usage": {"input": 100, "cache_write": 0, "cache_read": 1000, "output": 20},
         "cost_usd": pytest.approx(STREAM_COST),
+        "has_skill": False,
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "has_skill"),
+    [
+        (f"{SKILL_MARKER}\nLook for bugs.", True),
+        (SKILL_MARKER.replace("careful", "careful-too"), False),
+        ("- careful: Reviews code.", False),
+        ("/careful Review the change.", False),
+    ],
+)
+def test_a_call_says_whether_the_model_was_given_the_skill(
+    proxy: Proxy, text: str, has_skill: bool
+) -> None:
+    proxy.send({**MESSAGE, "messages": [{"role": "user", "content": text}]})
+
+    assert proxy.call()["has_skill"] is has_skill
+
+
+def test_without_a_skill_no_call_has_one(provider: Provider) -> None:
+    with running(provider, skill_marker="") as proxy:
+        proxy.send({**MESSAGE, "messages": [{"role": "user", "content": SKILL_MARKER}]})
+
+        assert proxy.call()["has_skill"] is False
 
 
 def test_can_send_the_key_as_a_bearer_token(provider: Provider) -> None:

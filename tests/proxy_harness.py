@@ -13,6 +13,7 @@ from typing import Any
 
 SCRIPT = Path(__file__).parent.parent / "src" / "openskillsbench" / "proxy.py"
 KEY = "sk-the-real-key-0123456789"
+SKILL_MARKER = "Base directory for this skill: /skills/careful\n"
 PRICES = {"input": 1.0, "cache_write": 2.0, "cache_read": 0.1, "output": 10.0}
 MESSAGE: dict[str, Any] = {
     "model": "claude-opus",
@@ -132,6 +133,7 @@ def running(provider: Provider, **changes: object) -> Iterator[Proxy]:
         "budget_usd": 1.0,
         "listen": "127.0.0.1",
         "port": 0,
+        "skill_marker": SKILL_MARKER,
         **changes,
     }
     pipe = subprocess.PIPE

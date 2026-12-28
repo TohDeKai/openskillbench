@@ -23,6 +23,8 @@ SMALL = replace(
     ),
 )
 
+ONE_SPOT = Place("a.py", 30, 30)
+
 
 def entry(file: str = "a.py", line: object = 11, problem: object = "It breaks.") -> dict[str, Any]:
     return {"file": file, "line": line, "problem": problem}
@@ -63,13 +65,13 @@ def test_a_wrong_review_gives_only_false_alarms() -> None:
     assert [item.look_alike for item in result.unmatched] == [None, None, None]
 
 
-def test_findings_on_both_look_alikes_are_two_false_alarms() -> None:
+def test_findings_on_the_look_alikes_are_false_alarms() -> None:
     result = score_review(at_places(TASK.look_alikes), TASK)
 
     assert result.matches == ()
     assert [item.look_alike for item in result.unmatched] == [
-        "discount-looks-ignored",
-        "refund-number-from-count",
+        "returns-seem-to-lose-cents",
+        "role-check-seems-ignored",
     ]
 
 
@@ -109,6 +111,20 @@ def test_a_second_finding_on_a_found_bug_is_neither_new_nor_a_false_alarm() -> N
     assert result.bugs_found == {"one"}
     assert len(result.matches) == 3
     assert result.unmatched == ()
+
+
+def test_two_findings_at_one_spot_count_for_the_two_bugs_there() -> None:
+    assert score(entry(line=14), entry(line=14)).bugs_found == {"one", "two"}
+    assert score(entry(line=15), entry(line=17)).bugs_found == {"one", "two"}
+    assert score(entry(line=17), entry(line=15)).bugs_found == {"one", "two"}
+
+
+def test_one_finding_never_counts_for_two_bugs() -> None:
+    shared = replace(SMALL, bugs=tuple(replace(bug, places=(ONE_SPOT,)) for bug in SMALL.bugs))
+
+    result = score_review(json.dumps([entry(line=30)]), shared)
+
+    assert [match.bug for match in result.matches] == ["one"]
 
 
 @pytest.mark.parametrize("path", ["a.py", "./a.py", "/work/a.py", " a.py ", "x/../a.py"])

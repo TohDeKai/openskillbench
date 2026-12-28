@@ -55,11 +55,13 @@ def test_an_unknown_task_is_refused_with_the_known_ones(task_id: str) -> None:
     [
         lambda answers: answers.pop("bugs"),
         lambda answers: answers["bugs"][0].pop("why"),
-        lambda answers: answers["bugs"][0].update(places=[]),
-        lambda answers: answers["bugs"][0]["places"][0].update(first="39"),
-        lambda answers: answers["bugs"][0]["places"][0].update(first=0),
-        lambda answers: answers["bugs"][0]["places"][0].update(last=1),
-        lambda answers: answers["bugs"][0]["places"][0].update(last=100_000),
+        lambda answers: answers["bugs"][0]["places"][0].update(lines=["not in the file"]),
+        lambda answers: answers["bugs"][0]["places"][0].update(lines=[]),
+        lambda answers: answers["bugs"][0]["places"][0].update(lines=[""]),
+        lambda answers: answers["bugs"][0].pop("edits"),
+        lambda answers: answers["bugs"][0]["edits"][0].update(right=["not in the file"]),
+        lambda answers: answers["bugs"][0]["edits"][0].update(file="shop/gone.py"),
+        lambda answers: answers.update(planted=["nope"]),
         lambda answers: answers["bugs"][0]["places"][0].update(file="shop/gone.py"),
         lambda answers: answers["bugs"][0].update(id=answers["look_alikes"][0]["id"]),
         lambda answers: answers["bugs"][0].update(places=answers["bugs"][1]["places"]),
@@ -83,7 +85,7 @@ def test_a_broken_task_file_is_refused(copy: Path, text: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "file", ["before/shop/staff.py", "after/shop/refunds.py", "after/README.md", "answers.json"]
+    "file", ["before/shop/staff.py", "change/shop/refunds.py", "change/README.md"]
 )
 def test_the_fingerprint_follows_every_file_that_matters(copy: Path, file: str) -> None:
     original = read_task(copy).fingerprint
@@ -92,9 +94,31 @@ def test_the_fingerprint_follows_every_file_that_matters(copy: Path, file: str) 
     assert read_task(copy).fingerprint != original
 
 
+def test_only_the_bugs_named_as_planted_are_in_the_project(copy: Path, tmp_path: Path) -> None:
+    everything = read_task(copy)
+    change_answers(copy, lambda answers: answers.update(planted=["week-of-eight-days"]))
+    task = read_task(copy)
+
+    make_workspace(task, tmp_path / "work")
+
+    assert [bug.id for bug in task.bugs] == ["week-of-eight-days"]
+    assert task.fingerprint != everything.fingerprint
+    assert "timedelta(days=7)" in (tmp_path / "work/shop/reports.py").read_text()
+    assert "store.tally.sold().copy()" in (tmp_path / "work/shop/reports.py").read_text()
+
+
+def test_better_answers_can_score_a_saved_run_again(copy: Path) -> None:
+    original = read_task(copy).fingerprint
+    change_answers(copy, lambda answers: answers["bugs"][0].update(why="Said more clearly."))
+
+    assert read_task(copy).fingerprint == original
+
+
 def test_the_fingerprint_follows_the_prompt(copy: Path) -> None:
     original = read_task(copy).fingerprint
-    (copy / "task.json").write_text(json.dumps({"title": "Refunds", "prompt": "Review this."}))
+    (copy / "task.json").write_text(
+        json.dumps({"title": "Refunds", "commit": "x", "prompt": "Review this."})
+    )
 
     assert read_task(copy).fingerprint != original
 
@@ -104,7 +128,11 @@ def test_caches_change_neither_the_fingerprint_nor_the_workspace(
 ) -> None:
     make_workspace(read_task(copy), tmp_path / "clean")
     original = read_task(copy).fingerprint
-    for name in ("after/shop/__pycache__/app.pyc", "after/.mypy_cache/x.json", "after/.DS_Store"):
+    for name in (
+        "change/shop/__pycache__/app.pyc",
+        "before/.mypy_cache/x.json",
+        "change/.DS_Store",
+    ):
         (copy / name).parent.mkdir(exist_ok=True)
         (copy / name).write_text("left behind")
 
@@ -115,7 +143,6 @@ def test_caches_change_neither_the_fingerprint_nor_the_workspace(
 
 
 def test_the_workspace_holds_the_whole_change_uncommitted(copy: Path, tmp_path: Path) -> None:
-    (copy / "before/shop/old.py").write_text("print('gone after the change')\n")
     work = tmp_path / "work"
 
     make_workspace(read_task(copy), work)
@@ -125,13 +152,15 @@ def test_the_workspace_holds_the_whole_change_uncommitted(copy: Path, tmp_path: 
     assert git(work, "diff", "--name-status", "HEAD").split("\n") == [
         "M\tREADME.md",
         "M\tshop/app.py",
-        "D\tshop/old.py",
+        "M\tshop/books.py",
+        "M\tshop/models.py",
         "A\tshop/refunds.py",
         "M\tshop/reports.py",
         "M\tshop/store.py",
+        "M\ttests/shop_example.py",
         "A\ttests/test_refunds.py",
+        "M\ttests/test_reports.py",
     ]
-    assert not (work / "shop/old.py").exists()
 
 
 def test_the_users_git_settings_have_no_effect(

@@ -2,73 +2,72 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
 
+from shop.books import cancellation, sale
 from shop.models import Line, Order, OrderError
+from shop.money import in_dollars, share
 from shop.payments import Gateway
-from shop.staff import NotAllowed, Role, Staff, check_role
+from shop.staff import Role, Staff, check_role
 from shop.store import Store
 
-SHIPPING_FEES = {"standard": 5, "express": 15}
-MAX_DISCOUNT_PERCENT = 50
+SHIPPING_CENTS = {"standard": 500, "express": 1500}
 
 
 def place_order(
     store: Store,
     gateway: Gateway,
     customer: str,
-    items: dict[str, int],
+    items: Mapping[str, int],
     delivery: str,
-    discount_percent: int,
+    coupon: str | None,
     now: datetime,
 ) -> Order:
-    if not items:
-        raise OrderError("An order needs at least one item.")
-    if delivery not in SHIPPING_FEES:
+    if delivery not in SHIPPING_CENTS:
         raise OrderError(f"There is no {delivery} delivery.")
-    if not 0 <= discount_percent <= MAX_DISCOUNT_PERCENT:
-        raise OrderError(f"A discount is 0 to {MAX_DISCOUNT_PERCENT} percent.")
-    lines = tuple(
-        Line(sku, quantity, _discounted(store.price(sku), discount_percent))
-        for sku, quantity in items.items()
-    )
-    for line in lines:
-        if line.quantity > store.stock(line.sku):
-            raise OrderError(f"Only {store.stock(line.sku)} of {line.sku} left.")
-
     order = Order(
         id=store.next_order_id(),
         customer=customer,
-        lines=lines,
-        discount_percent=discount_percent,
-        shipping_fee=SHIPPING_FEES[delivery],
+        lines=_price(store, items, coupon, now),
+        shipping_cents=SHIPPING_CENTS[delivery],
         placed_at=now,
     )
+    units = store.catalog.to_pack(items)
+    store.stock.check(units)
     receipt = gateway.charge(customer, order.total_cents)
+
     order = replace(order, charge_id=receipt.id)
-    for line in lines:
-        store.take_stock(line.sku, line.quantity)
     store.save_order(order)
+    store.stock.take(units)
+    store.tally.add(items)
+    store.books.add(sale(order))
+    text = f"Thank you for order {order.id}. You paid {in_dollars(order.total_cents)}."
+    store.outbox.add(f"placed-{order.id}", customer, text)
     return order
 
 
 def ship_order(store: Store, order_id: str, now: datetime) -> Order:
-    order = _open_order(store, order_id)
-    shipped = replace(order, shipped_at=now)
-    store.save_order(shipped)
-    return shipped
+    order = replace(_open_order(store, order_id), shipped_at=now)
+    store.save_order(order)
+    store.outbox.add(f"shipped-{order.id}", order.customer, f"Order {order.id} is on its way.")
+    return order
 
 
-def cancel_order(store: Store, gateway: Gateway, staff: Staff, order_id: str) -> Order:
-    if not check_role(staff, Role.SUPPORT):
-        raise NotAllowed("Only support can cancel an order.")
+def cancel_order(
+    store: Store, gateway: Gateway, staff: Staff, order_id: str, now: datetime
+) -> Order:
+    check_role(staff, Role.SUPPORT)
     order = _open_order(store, order_id)
     gateway.refund(order.charge_id, order.total_cents, reference=f"cancel-{order.id}")
-    for line in order.lines:
-        store.return_stock(line.sku, line.quantity)
+
     cancelled = replace(order, is_cancelled=True)
     store.save_order(cancelled)
+    store.stock.put_back(store.catalog.to_pack(order.items))
+    store.tally.remove(order.items)
+    store.books.add(cancellation(order, now))
+    store.outbox.add(f"cancelled-{order.id}", order.customer, f"Order {order.id} is cancelled.")
     return cancelled
 
 
@@ -81,5 +80,14 @@ def _open_order(store: Store, order_id: str) -> Order:
     return order
 
 
-def _discounted(price_cents: int, percent: int) -> int:
-    return price_cents - price_cents * percent // 100
+def _price(
+    store: Store, items: Mapping[str, int], coupon: str | None, now: datetime
+) -> tuple[Line, ...]:
+    if not items:
+        raise OrderError("An order needs at least one item.")
+    if min(items.values()) < 1:
+        raise OrderError("A quantity must be at least 1.")
+    full = [store.catalog.product(sku).price_cents * items[sku] for sku in items]
+    off = store.coupons.cents_off(coupon, sum(full), now) if coupon else 0
+    paid = [cents - less for cents, less in zip(full, share(off, full), strict=True)]
+    return tuple(Line(sku, items[sku], cents) for sku, cents in zip(items, paid, strict=True))

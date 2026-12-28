@@ -53,7 +53,8 @@ def test_windows_line_ends_are_fine(tmp_path: Path) -> None:
         ("---\nname: my-skill\n---\n", "description"),
         ("---\nname: my-skill\ndescription: ' '\n---\n", "description"),
         (f"---\nname: my-skill\ndescription: {'d' * 1025}\n---\n", "description"),
-        ("---\nname: a\ndescription: b\ndisable-model-invocation: true\n---\n", "disable-model"),
+        ("---\nname: a\ndescription: b\nuser-invocable: false\n---\n", "user-invocable"),
+        ("---\nname: a\ndescription: b\nuser-invocable: 'False'\n---\n", "user-invocable"),
     ],
 )
 def test_a_skill_that_cannot_work_is_refused_by_field(tmp_path: Path, text: str, says: str) -> None:
@@ -70,8 +71,9 @@ def test_the_longest_allowed_name_and_description_are_accepted(tmp_path: Path) -
     assert check_skill(write(tmp_path / "skill", text)).name == "a" * 64
 
 
-def test_a_skill_that_only_turns_off_the_slash_command_is_accepted(tmp_path: Path) -> None:
-    text = "---\nname: a\ndescription: b\ndisable-model-invocation: false\n---\n"
+@pytest.mark.parametrize("line", ["user-invocable: true", "disable-model-invocation: true"])
+def test_a_skill_that_can_be_started_by_name_is_accepted(tmp_path: Path, line: str) -> None:
+    text = f"---\nname: a\ndescription: b\n{line}\n---\n"
     assert check_skill(write(tmp_path / "skill", text)).name == "a"
 
 

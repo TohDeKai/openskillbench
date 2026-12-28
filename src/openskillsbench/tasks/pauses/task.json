@@ -1,0 +1,5 @@
+{
+  "title": "Pausing a subscription",
+  "commit": "Bill customers for their subscriptions",
+  "prompt": "This repository is the billing service of Fieldnote, an app for outdoor guides. A colleague has built a way for customers to pause their subscription, and wants to release it this week. The work is not committed yet. `git diff HEAD` shows it.\n\nReview the change before it goes live. We want to know what would go wrong for customers or for our own team once it runs. Read as much of the rest of the service as you need. Leave out style, naming and missing tests.\n\nDo not change the code. Write what you find to `findings.json` in the root of the repository, as a JSON list with one entry for each problem:\n\n[\n  {\"file\": \"path/from/the/root.py\", \"line\": 12, \"problem\": \"what goes wrong\"}\n]\n\n- `file` is the path from the root of the repository. It can be a file that the change does not touch.\n- `line` is a line number in that file as it is now, at the code that has to change.\n- `problem` says what goes wrong and when, in one or two sentences.\n\nIf you find nothing, write an empty list. The review is done when `findings.json` is saved.\n"
+}
