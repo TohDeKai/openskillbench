@@ -1,0 +1,15 @@
+The next page now begins with the second of the last order instead of after it. The orders of that
+second come once more, and if there are more of them than fit on a page, the list never ends.
+
+diff --git a/orders/database.py b/orders/database.py
+--- a/orders/database.py
++++ b/orders/database.py
+@@ -30,7 +30,7 @@ def newest_orders(connection, customer, limit, before=None):
+     """The newest orders of this customer, or the newest ones before a moment."""
+     rows = connection.execute(
+         "SELECT id, created_at, status, cents FROM orders "
+-        "WHERE customer = ? AND (? IS NULL OR created_at < ?) "
++        "WHERE customer = ? AND status != 'draft' AND (? IS NULL OR created_at <= ?) "
+         "ORDER BY created_at DESC, id DESC LIMIT ?",
+         (customer, before, before, limit),
+     )

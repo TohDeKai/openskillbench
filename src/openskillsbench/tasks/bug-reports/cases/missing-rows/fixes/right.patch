@@ -1,0 +1,77 @@
+The next page began before the second of the last order, so the other orders of that second were
+left out. It now begins after the second and the number together. Drafts were taken out after the
+page was cut, which made it shorter, and a shorter page was taken for the last one. Now they are
+left out by the database, and one order more than needed is asked for, to know if something follows.
+
+diff --git a/orders/cursor.py b/orders/cursor.py
+--- a/orders/cursor.py
++++ b/orders/cursor.py
+@@ -8,8 +8,8 @@ class BadCursor(ValueError):
+     pass
+ 
+ 
+-def write_cursor(created_at):
+-    return base64.urlsafe_b64encode(json.dumps(created_at).encode()).decode()
++def write_cursor(order):
++    return base64.urlsafe_b64encode(json.dumps([order.created_at, order.id]).encode()).decode()
+ 
+ 
+ def read_cursor(text):
+@@ -17,6 +17,6 @@ def read_cursor(text):
+         found = json.loads(base64.urlsafe_b64decode(text.encode()))
+     except ValueError as error:
+         raise BadCursor(f"This is not one of our cursors: {text!r}") from error
+-    if type(found) is not int:
++    if not isinstance(found, list) or [type(it) for it in found] != [int, int]:
+         raise BadCursor(f"This is not one of our cursors: {text!r}")
+     return found
+diff --git a/orders/database.py b/orders/database.py
+--- a/orders/database.py
++++ b/orders/database.py
+@@ -2,6 +2,7 @@ import sqlite3
+ from typing import NamedTuple
+ 
+ DRAFT = "draft"
++LAST = 2**63 - 1
+ TABLE = """
+ CREATE TABLE IF NOT EXISTS orders (
+     id INTEGER PRIMARY KEY,
+@@ -27,11 +28,11 @@ def connect(path):
+ 
+ 
+ def newest_orders(connection, customer, limit, before=None):
+-    """The newest orders of this customer, or the newest ones before a moment."""
++    """The newest orders of this customer, or the newest ones before a second and a number."""
+     rows = connection.execute(
+         "SELECT id, created_at, status, cents FROM orders "
+-        "WHERE customer = ? AND (? IS NULL OR created_at < ?) "
++        "WHERE customer = ? AND status != ? AND (created_at, id) < (?, ?) "
+         "ORDER BY created_at DESC, id DESC LIMIT ?",
+-        (customer, before, before, limit),
++        (customer, DRAFT, *(before or (LAST, LAST)), limit),
+     )
+     return [Order(*row) for row in rows]
+diff --git a/orders/pages.py b/orders/pages.py
+--- a/orders/pages.py
++++ b/orders/pages.py
+@@ -1,7 +1,7 @@
+ from dataclasses import dataclass
+ 
+ from orders.cursor import read_cursor, write_cursor
+-from orders.database import DRAFT, Order, newest_orders
++from orders.database import Order, newest_orders
+ 
+ 
+ @dataclass(frozen=True)
+@@ -12,7 +12,7 @@ class Page:
+ 
+ def page(connection, customer, size=50, after=None):
+     before = read_cursor(after) if after else None
+-    found = newest_orders(connection, customer, size, before)
+-    orders = [order for order in found if order.status != DRAFT]
+-    is_last = len(orders) < size
+-    return Page(orders, None if is_last else write_cursor(orders[-1].created_at))
++    # One more than needed, to know if something follows.
++    found = newest_orders(connection, customer, size + 1, before)
++    orders = found[:size]
++    return Page(orders, write_cursor(orders[-1]) if len(found) > size else None)

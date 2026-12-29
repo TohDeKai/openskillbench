@@ -1,0 +1,35 @@
+What a guest chose stayed with the session after login, and for a new account it was even the same
+object as the account’s cart. Now it leaves the session at login. The summary was kept for each
+session, whoever was logged in, so it is worked out each time.
+
+diff --git a/cart/service.py b/cart/service.py
+--- a/cart/service.py
++++ b/cart/service.py
+@@ -7,7 +7,6 @@ class CartService:
+         self._prices = prices
+         self._users = {}
+         self._guests = {}
+-        self._summaries = {}
+ 
+     def add(self, session, item, pieces=1):
+         if item not in self._prices or pieces < 1:
+@@ -26,12 +25,10 @@ class CartService:
+ 
+     def summary(self, session):
+         """The number of pieces and the price, for the top of the page."""
+-        if session not in self._summaries:
+-            self._summaries[session] = summarise(self._cart(session), self._prices)
+-        return self._summaries[session]
++        return summarise(self._cart(session), self._prices)
+ 
+     def log_in(self, session, user):
+-        guest = self._guests.get(session, {})
++        guest = self._guests.pop(session, {})
+         cart = self._saved.load(user)
+         if cart:
+             for item, pieces in guest.items():
+@@ -59,4 +56,3 @@ class CartService:
+             self._saved.save(user, cart)
+         else:
+             self._guests[session] = cart
+-        self._summaries.pop(session, None)

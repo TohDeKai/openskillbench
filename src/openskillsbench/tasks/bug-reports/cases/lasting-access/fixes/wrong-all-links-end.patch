@@ -1,0 +1,54 @@
+Every change ends all links of the document or the person. Nobody keeps access who should not, but
+people who still have access lose their links, too. The slow directory is now asked each time.
+
+diff --git a/sharing/access.py b/sharing/access.py
+--- a/sharing/access.py
++++ b/sharing/access.py
+@@ -26,9 +26,7 @@ class Access:
+         self._answers.pop((name, person), None)
+ 
+     def is_allowed(self, name, person):
+-        if (name, person) not in self._answers:
+-            self._answers[name, person] = self._ask(name, person)
+-        return self._answers[name, person]
++        return self._ask(name, person)
+ 
+     def _shared(self, name, person, team):
+         if (person is None) == (team is None):
+diff --git a/sharing/documents.py b/sharing/documents.py
+--- a/sharing/documents.py
++++ b/sharing/documents.py
+@@ -18,15 +18,18 @@ class Documents:
+ 
+     def unshare(self, name, person=None, team=None):
+         self._access.forbid(name, person, team)
++        self._links.end(document=name)
+ 
+     def give_to(self, name, person):
+         self._access.set_owner(name, person)
++        self._links.end(document=name)
+ 
+     def join_team(self, team, person):
+         self._directory.add_member(team, person)
+ 
+     def leave_team(self, team, person):
+         self._directory.remove_member(team, person)
++        self._links.end(person=person)
+ 
+     def can_open(self, name, person):
+         return self._access.is_allowed(name, person)
+diff --git a/sharing/links.py b/sharing/links.py
+--- a/sharing/links.py
++++ b/sharing/links.py
+@@ -29,6 +29,11 @@ class Links:
+         self._links[text] = Link(document, person, self._clock() + SECONDS)
+         return text
+ 
++    def end(self, document=None, person=None):
++        for text, link in list(self._links.items()):
++            if link.document == document or link.person == person:
++                del self._links[text]
++
+     def find(self, text):
+         link = self._links.get(text)
+         if link is None or self._clock() >= link.ends_at:

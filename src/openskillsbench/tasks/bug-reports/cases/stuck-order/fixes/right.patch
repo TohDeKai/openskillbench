@@ -1,0 +1,37 @@
+An event can arrive before our own code has saved the number of its payment. Such an event is now
+refused, so that the card company sends it again, and it is only noted as dealt with once it was. An
+event that comes late no longer changes an order that is paid.
+
+diff --git a/shop/events.py b/shop/events.py
+--- a/shop/events.py
++++ b/shop/events.py
+@@ -10,6 +10,7 @@ STATUS = {
+     "payment.failed": FAILED,
+ }
+ OK = 200
++NOT_FOUND = 404
+ 
+ 
+ class Events:
+@@ -23,14 +24,17 @@ class Events:
+     def handle(self, event):
+         if event["type"] not in STATUS:
+             return OK
+-        if not self._is_new(event):
+-            log.info("event %s came again", event["id"])
+-            return OK
+         order = self._orders.by_payment(event["payment"])
+         if order is None:
+-            log.info("event %s is not about one of our orders", event["id"])
++            log.info("event %s is about a payment we do not know yet", event["id"])
++            return NOT_FOUND
++        if not self._is_new(event):
++            log.info("event %s came again", event["id"])
+             return OK
+         status = STATUS[event["type"]]
++        # An order whose payment was started is processing already.
++        if order.status == PAID or status == PROCESSING:
++            return OK
+         self._orders.set_status(order.id, status)
+         if status == PAID:
+             self._send_receipt(order.id, order.cents)

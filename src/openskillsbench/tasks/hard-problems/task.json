@@ -1,0 +1,19 @@
+{
+  "title": "Hard programming problems",
+  "source": {
+    "name": "LiveCodeBench",
+    "address": "https://huggingface.co/datasets/livecodebench/code_generation_lite/resolve/0fe84c3912ea0c4d4a78037083943e8f0c4dd505/test6.jsonl",
+    "sha256": "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5",
+    "bytes": 134303240
+  },
+  "difficulty": "hard",
+  "left_out": {
+    "abc396_e": "More than one answer is right, and the judge knows only one.",
+    "abc397_d": "More than one answer is right, and the judge knows only one.",
+    "abc398_f": "More than one answer is right, and the judge knows only one.",
+    "arc190_a": "More than one answer is right, and the judge knows only one.",
+    "arc191_c": "More than one answer is right, and the judge knows only one.",
+    "arc192_b": "One published test holds a wrong answer: github.com/LiveCodeBench/LiveCodeBench/issues/172",
+    "arc195_c": "More than one answer is right, and the judge knows only one."
+  }
+}

@@ -1,0 +1,85 @@
+The app uses other names, writes amounts and times in another way, leaves the member empty for
+guests and makes refunds negative. Everything that was missing was passed over without a word. Now
+both kinds of messages are turned into the same purchase first, and a message where something is
+missing is refused.
+
+diff --git a/loyalty/club.py b/loyalty/club.py
+--- a/loyalty/club.py
++++ b/loyalty/club.py
+@@ -2,7 +2,7 @@ import logging
+ from collections import defaultdict
+ 
+ from loyalty.points import Entry, points_for
+-from loyalty.reader import PAID, REFUNDED, read
++from loyalty.reader import PAID, REFUNDED, read, read_purchase
+ 
+ log = logging.getLogger(__name__)
+ 
+@@ -16,17 +16,17 @@ class Club:
+         event = read(message)
+         if event.get("type") not in (PAID, REFUNDED):
+             return  # The queue has messages for others, too.
+-        if event.get("event_id") in self._seen:
+-            log.debug("message %s came again", event.get("event_id"))
++        purchase = read_purchase(event)
++        if purchase.id in self._seen:
++            log.debug("message %s came again", purchase.id)
+             return
+-        self._seen.add(event.get("event_id"))
+-        member = event.get("member_id")
+-        if member is None:
++        self._seen.add(purchase.id)
++        if not purchase.member:
+             return  # A guest.
+-        points = points_for(event.get("total_cents", 0))
++        points = points_for(purchase.cents)
+         if event["type"] == REFUNDED:
+             points = -points
+-        self._entries[member].append(Entry(points, event.get("paid_at")))
++        self._entries[purchase.member].append(Entry(points, purchase.paid_at))
+ 
+     def balance(self, member, now):
+         entries = self._entries.get(member, ())
+diff --git a/loyalty/reader.py b/loyalty/reader.py
+--- a/loyalty/reader.py
++++ b/loyalty/reader.py
+@@ -1,4 +1,7 @@
+ import json
++from dataclasses import dataclass
++from datetime import datetime
++from decimal import Decimal, InvalidOperation
+ 
+ PAID, REFUNDED = "order.paid", "order.refunded"
+ 
+@@ -15,3 +18,31 @@ def read(message):
+     if not isinstance(event, dict):
+         raise BadMessage("This is not a JSON object.")
+     return event
++
++
++@dataclass(frozen=True)
++class Purchase:
++    id: str
++    member: str | None
++    cents: int
++    paid_at: float
++
++
++def read_purchase(event):
++    """The same purchase, whether a till or the app wrote the message."""
++    try:
++        if "eventId" in event or "memberId" in event:
++            return Purchase(
++                id=event["eventId"],
++                member=event["memberId"] or None,
++                cents=abs(int(Decimal(event["total"]) * 100)),
++                paid_at=datetime.fromisoformat(event["paidAt"]).timestamp(),
++            )
++        return Purchase(
++            id=event["event_id"],
++            member=event["member_id"],
++            cents=int(event["total_cents"]),
++            paid_at=float(event["paid_at"]),
++        )
++    except (KeyError, TypeError, ValueError, InvalidOperation) as error:
++        raise BadMessage(f"This message has something missing or wrong: {error!r}") from error

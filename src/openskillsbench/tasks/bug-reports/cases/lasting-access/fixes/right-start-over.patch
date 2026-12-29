@@ -1,0 +1,59 @@
+Every change drops all answers, whatever it was about, and every download asks if the person still
+has access.
+
+diff --git a/sharing/access.py b/sharing/access.py
+--- a/sharing/access.py
++++ b/sharing/access.py
+@@ -15,15 +15,18 @@ class Access:
+ 
+     def set_owner(self, name, person):
+         self._owners[name] = person
+-        self._answers.pop((name, person), None)
++        self.start_over()
+ 
+     def allow(self, name, person=None, team=None):
+         self._shared(name, person, team).add(person or team)
+-        self._answers.pop((name, person), None)
++        self.start_over()
+ 
+     def forbid(self, name, person=None, team=None):
+         self._shared(name, person, team).discard(person or team)
+-        self._answers.pop((name, person), None)
++        self.start_over()
++
++    def start_over(self):
++        self._answers.clear()
+ 
+     def is_allowed(self, name, person):
+         if (name, person) not in self._answers:
+diff --git a/sharing/documents.py b/sharing/documents.py
+--- a/sharing/documents.py
++++ b/sharing/documents.py
+@@ -1,5 +1,5 @@
+ from sharing.access import Access
+-from sharing.links import Links, NoAccess
++from sharing.links import LinkEnded, Links, NoAccess
+ 
+ 
+ class Documents:
+@@ -24,9 +24,11 @@ class Documents:
+ 
+     def join_team(self, team, person):
+         self._directory.add_member(team, person)
++        self._access.start_over()
+ 
+     def leave_team(self, team, person):
+         self._directory.remove_member(team, person)
++        self._access.start_over()
+ 
+     def can_open(self, name, person):
+         return self._access.is_allowed(name, person)
+@@ -37,4 +39,7 @@ class Documents:
+         return self._links.make(name, person)
+ 
+     def download(self, text):
+-        return self._contents[self._links.find(text).document]
++        link = self._links.find(text)
++        if not self.can_open(link.document, link.person):
++            raise LinkEnded("This link does not work any more.")
++        return self._contents[link.document]

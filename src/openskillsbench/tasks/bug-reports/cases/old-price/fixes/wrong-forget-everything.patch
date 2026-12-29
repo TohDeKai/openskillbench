@@ -1,0 +1,35 @@
+Every change empties the whole cache. All pages are right, but each change sends every page of the
+shop to the slow database again.
+
+diff --git a/catalogue/cache.py b/catalogue/cache.py
+--- a/catalogue/cache.py
++++ b/catalogue/cache.py
+@@ -11,3 +11,6 @@ class Cache:
+ 
+     def forget(self, key):
+         self._kept.pop(key, None)
++
++    def clear(self):
++        self._kept.clear()
+diff --git a/catalogue/catalogue.py b/catalogue/catalogue.py
+--- a/catalogue/catalogue.py
++++ b/catalogue/catalogue.py
+@@ -23,15 +23,14 @@ class Catalogue:
+         if product.cents <= 0:
+             raise ValueError("A product needs a price above zero.")
+         self._database.save(product)
+-        self._cache.forget(f"product:{product.id}")
+-        self._cache.forget(f"category:{product.category}")
++        self._cache.clear()
+ 
+     def remove(self, product_id):
+         self._database.remove(product_id)
+-        self._cache.forget(f"product:{product_id}")
++        self._cache.clear()
+ 
+     def change_prices(self, category, percent):
+         for product in self._database.in_category(category):
+             cents = round(product.cents * (100 + percent) / 100)
+             self._database.save(replace(product, cents=cents))
+-        self._cache.forget(f"category:{category}")
++        self._cache.clear()

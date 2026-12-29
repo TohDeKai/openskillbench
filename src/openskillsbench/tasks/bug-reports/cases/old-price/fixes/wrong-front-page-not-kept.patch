@@ -1,0 +1,15 @@
+The front page now asks the database every time. It is never old, but it is the page that is asked
+for most. Moved and removed products are still wrong elsewhere.
+
+diff --git a/catalogue/catalogue.py b/catalogue/catalogue.py
+--- a/catalogue/catalogue.py
++++ b/catalogue/catalogue.py
+@@ -17,7 +17,7 @@ class Catalogue:
+         )
+ 
+     def cheapest(self, count):
+-        return self._cache.get(f"cheapest:{count}", lambda: self._database.cheapest(count))
++        return self._database.cheapest(count)
+ 
+     def save(self, product):
+         if product.cents <= 0:

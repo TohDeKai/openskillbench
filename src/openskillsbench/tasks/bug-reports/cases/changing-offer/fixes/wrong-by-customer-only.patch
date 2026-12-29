@@ -1,0 +1,31 @@
+Every process gives the same offer now. But the campaign no longer counts, so the same people get
+the best offer every time.
+
+diff --git a/offers/campaigns.py b/offers/campaigns.py
+--- a/offers/campaigns.py
++++ b/offers/campaigns.py
+@@ -24,7 +24,7 @@ def load_campaigns(path):
+ 
+ def _campaign(name, about):
+     # A set, because the same offer can be in the list twice.
+-    offers = {Offer(it["name"], it["percent"]) for it in about["offers"]}
++    offers = dict.fromkeys(Offer(it["name"], it["percent"]) for it in about["offers"])
+     if not offers:
+         raise ValueError(f"The campaign {name} has no offers.")
+     return Campaign(name, date.fromisoformat(about["until"]), tuple(offers))
+diff --git a/offers/choice.py b/offers/choice.py
+--- a/offers/choice.py
++++ b/offers/choice.py
+@@ -1,3 +1,6 @@
++import zlib
++
++
+ def offer_for(customer, campaign):
+     """The offer of this customer in this campaign."""
+     return campaign.offers[_number(customer, campaign.name) % len(campaign.offers)]
+@@ -5,4 +8,4 @@ def offer_for(customer, campaign):
+ 
+ def _number(customer, campaign):
+     """A number that looks random, but is always the same for a customer in a campaign."""
+-    return abs(hash((customer, campaign)))
++    return zlib.crc32(customer.encode())

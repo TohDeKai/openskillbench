@@ -1,21 +1,21 @@
 # SkillBench PRD v0.2
 
-Dec 22, 2026 · Kai
+Dec 22, 2026 · Kai · Updated Dec 27, 2026 to start with a smaller MVP
 
-SkillBench is a simple app, run on the user’s own computer, that shows which public agent skill, if any, is worth installing for a given job. A user picks a type of task and the skills to compare, such as five code review skills. SkillBench runs them all, plus a no-skill baseline, on the same tasks in the real agent, and reports accuracy, effectiveness, cost and time.
+SkillBench is a simple app, run on the user’s own computer, that shows which public agent skill, if any, is worth installing for a given job. A user picks a type of task and the skills to compare, such as five code review skills. SkillBench runs them all, plus a no-skill baseline, on the same tasks in the real agent, with whichever model the user has an API key for, and reports accuracy, effectiveness, cost and time.
 
 ## Decisions to confirm
 
-Row 13 is Kai’s direction. Every other row is a proposal until Kai confirms it. The rest of this document assumes the proposals hold.
+Rows 13 to 15 are Kai’s direction. Every other row is a proposal until Kai confirms it. The rest of this document assumes the proposals hold.
 
 | # | Decision | Proposal | Why |
 | --- | --- | --- | --- |
 | 1 | Positioning | Open, user-run comparison of rival skills, with job-specific tasks and metrics | Head-to-head comparison alone is no longer new; depth in one job, in the real agent, is still open |
 | 2 | Name | Choose a new public name before the first release; SkillBench is a working title | A GitHub search finds 84 repositories with “skillbench” in the name, and the PyPI and npm names are taken |
 | 3 | Skill format | Agent Skills specification only | One open format with a reference validator |
-| 4 | First agent | Claude Code with Opus 5.6, then Codex with an OpenAI model to prove the adapter design | Both run headless and support skills |
+| 4 | First agent | Claude Code, then Codex to prove the adapter design | Both run headless and support skills |
 | 5 | Execution method | The real agent CLI, never skill text pasted into an API call | Pasting skips discovery, which is where a skill can fail to load at all |
-| 6 | Execution layer | Build on Harbor if the pilot confirms it is safe; write our own only if it fails | Harbor documents isolated runs, separate scoring and pinned skills, under Apache-2.0; Skillarena has no container sandbox |
+| 6 | Execution layer | A small runner of our own on Docker for the MVP; choose between it and Harbor before writing more tasks | The MVP needs little of Harbor, whose network lock is unproven on a Mac. Harbor documents isolated runs, separate scoring and pinned skills, under Apache-2.0; Skillarena has no container sandbox |
 | 7 | First task pack | Code review only, 20 tasks | Missed bugs and false alarms can be counted, and depth in one area gives a usable verdict |
 | 8 | Benchmark contributions | Curated at launch, open by pull request after the first pack is stable | Weak tasks would damage trust early |
 | 9 | Result verification | A user’s own results are marked self-saved; only results the maintainers re-ran are marked verified and enter the gallery | A submitted report cannot prove that a run happened |
@@ -23,6 +23,8 @@ Row 13 is Kai’s direction. Every other row is a proposal until Kai confirms it
 | 11 | LLM judge | One pinned judge, reported separately from the pass rate | Judge scores drift and can favour related models |
 | 12 | Licence | Apache-2.0 for the engine and tasks | Matches Harbor and SkillsBench, so work can be shared |
 | 13 | Interface | A locally hosted web app with saved results and a gallery of verified ones; the CLI runs the same engine | Kai’s direction on 22 December 2026: a simpler experience than SkillzBench |
+| 14 | Models | Any model the user has an API key for, if the agent can reach its provider; one model per experiment | Kai’s direction on 25 December 2026: the app is model agnostic |
+| 15 | MVP | Two skills compared on one task, showing how effective each is and what it costs | Kai’s direction on 27 December 2026. The [roadmap](roadmap.md) sets out the phases and tasks |
 
 ## Problem and positioning
 
@@ -41,7 +43,7 @@ A developer choosing between several public skills for the same job has no neutr
 
 ### Our claim
 
-Anyone can choose rival skills and a type of task, run them in the agent they really use, and get metrics that suit that job. The task packs and metrics are the product; the runner is not new. Contributing a code review pack to Skillarena is an alternative to a separate project, but only once it can run skills in a sandbox.
+Anyone can choose rival skills and a type of task, run them in the agent and on the model they really use, and get metrics that suit that job. The task packs and metrics are the product; the runner is not new. Contributing a code review pack to Skillarena is an alternative to a separate project, but only once it can run skills in a sandbox.
 
 ## Users
 
@@ -59,6 +61,7 @@ Version 1 is a local web app on top of the benchmark engine, with one task pack 
 | --- | --- | --- |
 | Import skills from a folder or public GitHub repository | Public results site built from a results repository | Hosted runs and sponsored credits |
 | Claude Code adapter | Codex adapter | Other agents, by contribution |
+| API keys from Anthropic, DeepSeek or any provider with an address in Anthropic’s API format | Providers that only offer OpenAI’s format, through the Codex adapter | Signing in with a subscription, such as Claude Pro |
 | Code review pack, 20 tasks | Second pack, frontend | Community task packs |
 | Compare one or more skills with a baseline | Community result submissions, unranked | Rankings per pack, agent and model |
 | Local web app, saved results, verified gallery, and JSON and Markdown reports | LLM judge for visual quality | Paid tiers, skill editing, automatic skill discovery |
@@ -72,6 +75,7 @@ The algorithm category is dropped. Advent of Code asks people [not to copy its p
 | Skill | A folder with a `SKILL.md` that follows the [Agent Skills specification](https://agentskills.io/specification.md) | Source, commit, content hash, licence, declared compatibility |
 | Task | A prompt, a starting workspace and automatic checks | ID, version, required checks, time limit |
 | Task pack | A versioned set of tasks for one job, such as code review | Version, task list, which skills are eligible |
+| Model connection | The provider address, model, key and prices an experiment uses | Address, model name and prices, never the key |
 | Arm | One setup being compared: the baseline or a named skill | Skill hash, or none |
 | Trial | One run of one task in one arm | Transcript, output, checks, tokens, cost, duration, whether the skill activated |
 | Experiment | All trials for a set of arms on one pack, agent and model | Manifest, seed, trial list, results |
@@ -87,6 +91,8 @@ A skill is only compared on a pack that matches its stated purpose. A code revie
 3. **Skill forced:** the prompt invokes the skill by name. This diagnostic runs only when activation is below 80%, to separate “never loaded” from “loaded but did not help”.
 
 Prompts never name or hint at a skill in the first two arms. Model, agent version, tools, limits and starting files are identical, and trials from all arms are shuffled together so provider changes affect them equally. Agent CLIs may not expose temperature, so it is recorded when available rather than required.
+
+An experiment uses one model for everything, including background calls and sub-agents. Comparing skills on two models takes two experiments, and their results are never pooled.
 
 ### How a trial is scored
 
@@ -107,7 +113,7 @@ Each task is a code change with known, planted defects, or a clean change with n
 | What does it cost? | Tokens and estimated spend per review |
 | How long does it take? | Minutes per review |
 
-A trial passes when it finds every serious defect and stays within the task’s limit on false findings. Unmatched findings from the pilot are read by a person, because some may be real defects nobody planted.
+A trial passes when it finds every serious defect and stays within the task’s limit on false findings. Unmatched findings from the MVP are read by a person, because some may be real defects nobody planted.
 
 ### How the result is stated
 
@@ -136,12 +142,13 @@ A gain of 17 points is close to the [16.6-point average in SkillsBench](https://
 
 The CLI therefore has two modes. **Quick** (5 tasks × 3 runs) helps authors debug and prints no verdict. **Standard** (20 tasks × 5 runs) prints a verdict and is the minimum for publishing. Each extra skill adds 100 trials, because all skills share one baseline.
 
-The simulation used pass or fail tasks with widely varied difficulty, an effect that varied by 10 points between tasks, and 1,500 simulated experiments per cell. Rerun it with real variance after the pilot.
+The simulation used pass or fail tasks with widely varied difficulty, an effect that varied by 10 points between tasks, and 1,500 simulated experiments per cell. Rerun it with real variance once five tasks have been run.
 
 ### Keeping the comparison fair
 
 - Every task has a reference solution that passes and a known bad solution that fails.
-- Tasks the baseline always passes or always fails in the pilot are fixed or replaced.
+- Tasks the baseline always passes or always fails in trial runs are fixed or replaced.
+- A pack can be too easy for one model and too hard for another. The report says when the baseline passed or failed every task, because skills then have little room to show a difference.
 - Skills are scanned for task names, test details or solutions before a published run.
 - Skills are also compared with each other, using the same interval method. A pair whose interval includes zero is shown as tied, and the report says how many skills were compared.
 - Tasks in an open repository cannot stay secret. Maintainers keep a small private set and use it only to verify ranked results.
@@ -162,7 +169,7 @@ IDs FR-001 to FR-026 match version 0.1. “Changed” and “New” mark what di
 | FR-002 | Import a skill from a public GitHub URL or subfolder | A branch URL is resolved to a commit before any run | Kept |
 | FR-003 | Validate against the Agent Skills specification | An invalid skill fails before any model call, naming the field at fault | Changed |
 | FR-004 | Pin skill versions | The same commit always gives the same hash | Kept |
-| FR-005 | Use the user’s own API key | The key appears in no sandbox, log, transcript or report | Changed |
+| FR-005 | Use the user’s own API key, from any supported provider | The key appears in no sandbox, log, transcript or report | Changed |
 | FR-006 | Run agents through adapters | Engine code outside the adapter never names an agent | Kept |
 | FR-007 | Hold everything but the skill constant | The manifests of two arms differ only in the skill fields | Kept |
 | FR-008, FR-009 | Run baseline and skill arms | One command runs every arm, shuffled | Changed |
@@ -177,9 +184,11 @@ IDs FR-001 to FR-026 match version 0.1. “Changed” and “New” mark what di
 | FR-020 | Write a reproducibility manifest | `reproduce <manifest>` reruns the experiment and says whether the intervals overlap | Changed |
 | FR-027 | Choose a task pack and several skills for one experiment | Three skills and a baseline share one set of baseline trials | New |
 | FR-028 | Measure activation | The report shows how often the agent loaded each skill | New |
-| FR-029 | Estimate cost before running | The CLI shows trial count and estimated spend, then asks to proceed | New |
+| FR-029 | Estimate cost before running | The CLI shows trial count and estimated spend at the chosen model’s prices, then asks to proceed. A model with no known price needs one entered first, or the spending limit cannot work | New |
 | FR-030 | Resume an interrupted experiment | Completed trials are not run or paid for twice | New |
 | FR-031 | Check tasks | `task check` confirms the reference passes and the known bad solution fails | New |
+| FR-037 | Choose the provider and model | Changing provider needs no code change, and a key, address or model that fails a test call stops the run before any review | New |
+| FR-038 | Keep to the chosen model | Every model call goes to the chosen model, and the report says if a skill asked for another | New |
 
 ### Local app, version 1
 
@@ -217,7 +226,7 @@ Trusted: the engine on your machine\
 Skill importer · pins commit, hash\
 Experiment runner · shuffles all trials\
 Key proxy · adds key, caps spend\
-Model API · your account\
+Model API · any provider, your account\
 Agent sandbox (untrusted) · real agent CLI, task files, one skill or none · no keys, no personal files, new for each trial\
 Verifier sandbox · runs the checks the · agent never sees\
 Report: verdict, interval, cost, activation and manifest\
@@ -228,33 +237,36 @@ scores
 ### Security rules
 
 - Skill scripts never run on the host. Inside the sandbox the agent may run them, because scripts are [part of the skill format](https://agentskills.io/specification.md) and blocking them would test a different skill.
-- The sandbox reaches the model only through the key proxy. Other network access is off unless a task lists the hosts it needs.
+- The sandbox reaches the model only through the key proxy, which forwards only to the chosen provider’s address. Other network access is off unless a task lists the hosts it needs.
 - The verifier runs after the agent stops, in a separate container, so a skill cannot read or edit the checks.
-- Reports are scanned for secrets before they are saved. Users are advised to use a separate key with a spending limit.
+- Reports are scanned for secrets before they are saved. Users are advised to use a separate key, with a spending limit where the provider offers one.
 
 ### Technology
 
 | Part | Choice |
 | --- | --- |
 | Engine and CLI | Python |
-| Containers and trials | [Harbor](https://github.com/harbor-framework/harbor), subject to the pilot |
-| Task format | [Harbor’s task folders](https://docs.harborframework.com/tasks/overview) plus our pack metadata |
+| Containers and trials | A small Docker runner for the MVP, then that or [Harbor](https://github.com/harbor-framework/harbor) |
+| Task format | Set with the runner. [Harbor’s task folders](https://docs.harborframework.com/tasks/overview) plus our pack metadata if we choose Harbor |
 | Code review checks | Python scripts that match findings to known defects; Playwright arrives with the frontend pack |
 | Local app | Web app served from the user’s computer; framework set in the app design |
 | Backend and database | Local only, with a small database in Docker for saved results; nothing hosted |
 
 ### Claude Code adapter
 
-The adapter must not use Claude Code’s `--bare` mode. That mode gives clean runs, but Claude [is not told which skills are available](https://code.claude.com/docs/en/headless.md), so activation could not be measured. A fresh container with an empty home folder gives the same cleanliness. The CLI’s reported cost is an estimate, so we also store raw token counts and the price table used.
+The adapter must not use Claude Code’s `--bare` mode. That mode gives clean runs, but Claude [is not told which skills are available](https://code.claude.com/docs/en/headless.md), so activation could not be measured. A fresh container with an empty home folder gives the same cleanliness. The CLI’s reported cost is an estimate and may not match another provider’s prices, so we work out cost from raw token counts and store the prices used.
 
-### Runner spike
+Claude Code can use any address that speaks Anthropic’s API format, and [DeepSeek documents this setup](https://api-docs.deepseek.com/quick_start/agent_integrations/claude_code). It is not guaranteed for every model: Anthropic [does not support non-Claude models](https://code.claude.com/docs/en/llm-gateway) in Claude Code, and OpenRouter [guarantees it only for Claude models served by Anthropic](https://openrouter.ai/docs/guides/coding-agents/claude-code-integration). The app therefore labels each provider tested or untested.
 
-Harbor’s documentation suggests all four answers are yes. The pilot has to confirm each one:
+### Harbor check
+
+The MVP does not use Harbor. Before moving to it, all five answers must be yes. Its documentation suggests the first four are, but nothing has been tested. The MVP answers the fifth with its own runner:
 
 - [ ] Can a skill be installed for one arm and left out of another without changing the task?
 - [ ] Can model calls go through our key proxy, with no real key in the container?
 - [ ] Can the verifier run in a separate container?
 - [ ] Can we read the full transcript, token counts and skill activation?
+- [ ] Do skills and sub-agents work when Claude Code runs a model that is not Claude?
 
 ## Roadmap
 
@@ -262,8 +274,8 @@ Each milestone ends at a gate. Missing a gate means changing the plan, not movin
 
 | Milestone | Delivers | Gate |
 | --- | --- | --- |
-| M0: Prove the approach | Runner spike, 3 tasks, one skill, real cost per trial | One runner passes the spike or we choose to write our own, at least 5 rival public code review skills exist, and a standard run is affordable |
-| M1: Working local app | Engine and CLI, then the app to choose, run, view and save, with 5 tasks | A new user gets a quick report within 30 minutes of installing, excluding run time |
+| M0: MVP | Two skills and a baseline compared on one task from one command, with effectiveness and real cost | Kai can say how many bugs each skill found compared with no skill and what each review cost, a hand check agrees with the scores, and the sandbox passes its safety test |
+| M1: Working local app | The app to choose, run, view and save, with 5 tasks | A new user gets a quick report within 30 minutes of installing, excluding run time |
 | M2: First verdict | 20 tasks, statistics, manifest, and the first verified comparison of at least 3 skills in the gallery | A second person reproduces it with overlapping intervals |
 | M3: Results site | Static site, submissions by pull request, Codex adapter | Codex works without engine changes; 5 outside submissions |
 | M4: Community | Second pack, contributed tasks, rankings, LLM judge | Set after M3 |
@@ -287,6 +299,7 @@ The last measure is the one that shows the product works. Stars and total runs a
 | Most results read “no clear difference” | Say so plainly, show the interval, and pick tasks with room to improve |
 | A standard run costs more than people will pay | Measure cost in M0, share baselines, offer quick mode, cap spend |
 | SkillzBench or Skillarena adds code review comparisons | Keep tasks portable, so the pack stays useful in another runner |
+| A provider only partly supports the API format, so a result reflects the gap rather than the skill | Test call before each run, a tested or untested label, and the same model for every arm |
 | Provider or agent updates change results | Pin versions, shuffle arms, date every result, and mark old ones stale |
 | Skill authors tune for the public tasks | Leakage scan, private verification set, new pack versions |
 | A skill author disputes a poor result | Publish transcripts and the manifest, and offer a rerun |
@@ -294,22 +307,31 @@ The last measure is the one that shows the product works. Stars and total runs a
 
 ## Cost, funding and launch decisions
 
-Kai decided these on 22 December 2026:
+Kai decided these on 22 December 2026, and changed the first on 25 December:
 
-- **Model:** Claude Opus 5.6 only for now. OpenAI, Gemini and other models come later.
+- **Model:** any model the user has an API key for, instead of Claude Opus 5.6 only. DeepSeek is the first one tested.
 - **Funding:** Kai pays for maintainer re-runs for now.
 - **Contacting authors:** skill authors are not told before a poor result is published, for now.
 
-The cost of a trial is still unknown. A rough estimate is $0.45 to $1.60 per review, to be replaced by M0’s measurements.
+The cost of a trial is still unknown and depends on the model. These rough estimates are to be replaced by M0’s measurements.
 
-| Run | Trials | Estimated cost |
-| --- | --- | --- |
-| M0 pilot: 3 tasks, baseline and 1 skill, 3 runs | 18 | $8 to $29 |
-| Quick: 5 tasks, baseline and 5 skills, 3 runs | 90 | $39 to $144 |
-| Standard: 20 tasks, baseline and 1 skill, 5 runs | 200 | $86 to $320 |
-| Standard: 20 tasks, baseline and 5 skills, 5 runs | 600 | $260 to $960 |
+| Run | Trials | DeepSeek Flash | DeepSeek V4 Pro | Claude Opus 5.6 |
+| --- | --- | --- | --- | --- |
+| One review | 1 | $0.02 to $0.08 | $0.10 to $0.38 | $0.45 to $1.60 |
+| MVP comparison: 1 task, baseline and 2 skills, 5 runs | 15 | $0.35 to $1.25 | $1.50 to $6 | $6 to $24 |
+| Quick: 5 tasks, baseline and 5 skills, 3 runs | 90 | $2 to $7 | $9 to $34 | $39 to $144 |
+| Standard: 20 tasks, baseline and 1 skill, 5 runs | 200 | $5 to $17 | $21 to $75 | $86 to $320 |
+| Standard: 20 tasks, baseline and 5 skills, 5 runs | 600 | $14 to $50 | $62 to $226 | $260 to $960 |
 
-The estimate uses [Opus 5.6 list prices](https://platform.claude.com/docs/en/about-claude/pricing?hsLang=en) per million tokens: $4 input, $5 cache write, $0.20 cache read and $20 output. The token counts are assumptions: the low end is 8 turns, 50,000 tokens of context and 5,000 of output. The high end is 25 turns, 90,000 tokens of average context, 150,000 written to cache and 20,000 of output. Skills that start several subagents could cost more.
+The estimate uses these list prices per million tokens. DeepSeek charges half as much outside its peak hours.
+
+| Model | Input | Cache write | Cache read | Output |
+| --- | --- | --- | --- | --- |
+| [DeepSeek Flash, peak](https://api-docs.deepseek.com/quick_start/pricing) | $0.30 | Same as input | $0.006 | $1.20 |
+| [DeepSeek V4 Pro, peak](https://api-docs.deepseek.com/quick_start/pricing) | $1.32 | Same as input | $0.044 | $3.96 |
+| [Claude Opus 5.6](https://platform.claude.com/docs/en/about-claude/pricing?hsLang=en) | $4 | $5 | $0.20 | $20 |
+
+The token counts are assumptions, and the same ones are used for every model: the low end is 8 turns, 50,000 tokens of context and 5,000 of output. The high end is 25 turns, 90,000 tokens of average context, 150,000 written to cache and 20,000 of output. Another model may need more or fewer turns. Skills that start several subagents could cost more.
 
 ## Principles
 
@@ -321,7 +343,7 @@ The estimate uses [Opus 5.6 list prices](https://platform.claude.com/docs/en/abo
 
 ## Sources
 
-Checked on 22 December 2026. Small GitHub projects change quickly, so recheck them before launch.
+Checked on 22 December 2026, and the DeepSeek, OpenRouter and Claude Code gateway pages on 25 December. Small GitHub projects change quickly, so recheck them before launch.
 
 - SkillzBench [home](https://skillzbench.com/), [comparisons](https://skillzbench.com/versus) and [methodology](https://skillzbench.com/methodology)
 - [Skillarena](https://github.com/caioagiani/skillarena) and [Skillmark](https://skillmark.sh/)
@@ -333,6 +355,9 @@ Checked on 22 December 2026. Small GitHub projects change quickly, so recheck th
 * [NVIDIA SkillEvaluator](https://docs.nvidia.com/skills/skillevaluator/tier3-live-evaluation.md)
 * [Agent Skills specification](https://agentskills.io/specification.md) and [evaluation guide](https://agentskills.io/skill-creation/evaluating-skills.md)
 * [Claude Code headless documentation](https://code.claude.com/docs/en/headless.md)
+* [Claude Code gateway documentation](https://code.claude.com/docs/en/llm-gateway)
+* [DeepSeek guide for Claude Code](https://api-docs.deepseek.com/quick_start/agent_integrations/claude_code) and [prices](https://api-docs.deepseek.com/quick_start/pricing)
+* [OpenRouter guide for Claude Code](https://openrouter.ai/docs/guides/coding-agents/claude-code-integration)
 * [OpenAI guide to evaluating skills with Codex](https://developers.openai.com/blog/eval-skills.md)
 * [Harbor repository](https://github.com/harbor-framework/harbor) and [task format](https://docs.harborframework.com/tasks/overview)
 * [Advent of Code FAQ](https://adventofcode.com/about)

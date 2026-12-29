@@ -1,0 +1,37 @@
+The member, the amount and the time of the app are read now. The message id is not, so every message
+of the app looks like the same one, and only the first one counts. Guests of the app become a member
+without a name.
+
+diff --git a/loyalty/club.py b/loyalty/club.py
+--- a/loyalty/club.py
++++ b/loyalty/club.py
+@@ -1,5 +1,6 @@
+ import logging
+ from collections import defaultdict
++from datetime import datetime
+ 
+ from loyalty.points import Entry, points_for
+ from loyalty.reader import PAID, REFUNDED, read
+@@ -20,13 +21,19 @@ class Club:
+             log.debug("message %s came again", event.get("event_id"))
+             return
+         self._seen.add(event.get("event_id"))
+-        member = event.get("member_id")
++        member = event.get("member_id", event.get("memberId"))
+         if member is None:
+             return  # A guest.
+-        points = points_for(event.get("total_cents", 0))
++        cents = event.get("total_cents")
++        if cents is None:
++            cents = abs(round(float(event.get("total", 0)) * 100))
++        points = points_for(cents)
+         if event["type"] == REFUNDED:
+             points = -points
+-        self._entries[member].append(Entry(points, event.get("paid_at")))
++        paid_at = event.get("paid_at")
++        if paid_at is None:
++            paid_at = datetime.fromisoformat(event["paidAt"]).timestamp()
++        self._entries[member].append(Entry(points, paid_at))
+ 
+     def balance(self, member, now):
+         entries = self._entries.get(member, ())

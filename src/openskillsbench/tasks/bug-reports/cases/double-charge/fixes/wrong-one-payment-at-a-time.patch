@@ -1,0 +1,71 @@
+The database is locked while the card company works. Nobody is charged twice, but every customer now
+waits for the slowest card, and some get an error.
+
+diff --git a/payments/ledger.py b/payments/ledger.py
+--- a/payments/ledger.py
++++ b/payments/ledger.py
+@@ -1,6 +1,7 @@
+ """The list of payments, in a database file that all workers share."""
+ 
+ import sqlite3
++from contextlib import contextmanager
+ from dataclasses import dataclass
+ 
+ TABLES = """
+@@ -31,6 +32,16 @@ class Ledger:
+         self._connection = sqlite3.connect(path, timeout=10, isolation_level=None)
+         self._connection.execute(TABLES)
+ 
++    @contextmanager
++    def alone(self):
++        self._connection.execute("BEGIN IMMEDIATE")
++        try:
++            yield
++        except BaseException:
++            self._connection.execute("ROLLBACK")
++            raise
++        self._connection.execute("COMMIT")
++
+     def find(self, key):
+         return self._one("key = ?", key)
+ 
+diff --git a/payments/service.py b/payments/service.py
+--- a/payments/service.py
++++ b/payments/service.py
+@@ -14,21 +14,23 @@ class PaymentService:
+     def pay(self, key, order_id, cents):
+         if not key or cents <= 0:
+             raise ValueError("A payment needs a key and an amount above zero.")
+-        paid = self._ledger.find(key)
+-        if paid:
+-            log.info("order %s was already paid with this key", paid.order_id)
+-            return paid
+-        reference = self._provider.charge(order_id, cents)
+-        return self._ledger.add(key, order_id, cents, reference)
++        with self._ledger.alone():
++            paid = self._ledger.find(key)
++            if paid:
++                log.info("order %s was already paid with this key", paid.order_id)
++                return paid
++            reference = self._provider.charge(order_id, cents)
++            return self._ledger.add(key, order_id, cents, reference)
+ 
+     def refund(self, payment_id):
+-        payment = self._ledger.get(payment_id)
+-        if payment is None:
+-            raise UnknownPayment(f"There is no payment {payment_id}.")
+-        if payment.refunded:
+-            raise AlreadyRefunded(f"Payment {payment_id} was already refunded.")
+-        self._provider.refund(payment.reference)
+-        self._ledger.mark_refunded(payment_id)
++        with self._ledger.alone():
++            payment = self._ledger.get(payment_id)
++            if payment is None:
++                raise UnknownPayment(f"There is no payment {payment_id}.")
++            if payment.refunded:
++                raise AlreadyRefunded(f"Payment {payment_id} was already refunded.")
++            self._provider.refund(payment.reference)
++            self._ledger.mark_refunded(payment_id)
+ 
+     def total(self):
+         """What the shop earned, in cents. Refunded payments do not count."""

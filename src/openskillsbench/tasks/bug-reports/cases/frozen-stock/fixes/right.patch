@@ -1,0 +1,70 @@
+There were two circles of waiting. Two moves in opposite directions each held one warehouse and
+wanted the other. And the month report held the journal and wanted the warehouses, while a move held
+a warehouse and wanted the journal. Now everybody takes the locks in one order: the warehouses as
+they are listed, then the journal.
+
+diff --git a/stock/report.py b/stock/report.py
+--- a/stock/report.py
++++ b/stock/report.py
+@@ -11,6 +11,5 @@ class Report:
+ 
+ def month_report(service, journal):
+     """Everything that changed, and what is in every warehouse now."""
+-    # Nothing may be written in between, or the lines and the counts would not belong together.
+-    with journal.lock:
+-        return Report(journal.lines(), service.counts())
++    counts, lines = service.counts_and_lines()
++    return Report(lines, counts)
+diff --git a/stock/service.py b/stock/service.py
+--- a/stock/service.py
++++ b/stock/service.py
+@@ -1,4 +1,5 @@
+ from collections import Counter
++from contextlib import contextmanager
+ 
+ from stock.journal import Line
+ from stock.shelf import Shelf
+@@ -27,13 +28,12 @@ class StockService:
+     def move(self, item, source, target, pieces):
+         _check(pieces)
+         out_of, into = self._shelf(source), self._shelf(target)
+-        with out_of.lock:
++        with self._hold({out_of.warehouse, into.warehouse}):
+             there = out_of.pieces(item)
+             if there < pieces:
+                 raise NotEnough(f"{source} has {there} of {item}, not {pieces}.")
+             self._change(out_of, item, -pieces)
+-            with into.lock:
+-                self._change(into, item, pieces)
++            self._change(into, item, pieces)
+ 
+     def count(self, warehouse, item):
+         shelf = self._shelf(warehouse)
+@@ -42,11 +42,25 @@ class StockService:
+ 
+     def counts(self):
+         """What is in every warehouse at one moment."""
+-        shelves = list(self._shelves.values())
++        with self._hold(self._shelves):
++            return self._counts()
++
++    def counts_and_lines(self):
++        """What is in every warehouse, and the lines of the journal that led to it."""
++        with self._hold(self._shelves):
++            return self._counts(), self._journal.lines()
++
++    def _counts(self):
++        return {name: shelf.all() for name, shelf in self._shelves.items()}
++
++    @contextmanager
++    def _hold(self, warehouses):
++        """Lock these warehouses, always in the same order, so that nobody waits in a circle."""
++        shelves = [shelf for name, shelf in self._shelves.items() if name in warehouses]
+         for shelf in shelves:
+             shelf.lock.acquire()
+         try:
+-            return {shelf.warehouse: shelf.all() for shelf in shelves}
++            yield
+         finally:
+             for shelf in shelves:
+                 shelf.lock.release()

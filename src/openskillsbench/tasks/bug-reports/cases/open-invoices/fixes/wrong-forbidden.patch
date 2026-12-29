@@ -1,0 +1,18 @@
+All pages of an invoice are closed. But the answer is 403 for an invoice of somebody else and 404
+for one that does not exist, so people can find out which numbers there are. Credit notes, the list
+with `?customer=` and the header are still open.
+
+diff --git a/portal/app.py b/portal/app.py
+--- a/portal/app.py
++++ b/portal/app.py
+@@ -25,6 +25,10 @@ class Portal:
+         for method, path, answer in self._routes:
+             found = re.fullmatch(path, request.path, re.ASCII)
+             if found and method == request.method:
++                if path.startswith("/invoices/"):
++                    invoice = self._records.invoice(int(found[1]))
++                    if invoice and not user.is_staff and invoice.customer != user.customer:
++                        return Response(403, {"error": "This is not your invoice."})
+                 return answer(request, user, *map(int, found.groups()))
+         return NOT_FOUND
+ 

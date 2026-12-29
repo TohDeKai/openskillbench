@@ -1,0 +1,34 @@
+One lock for everything, which a thread can take again while it holds it. With only one lock, nobody
+can wait in a circle.
+
+diff --git a/stock/service.py b/stock/service.py
+--- a/stock/service.py
++++ b/stock/service.py
+@@ -14,7 +14,7 @@ class UnknownWarehouse(Exception):
+ 
+ class StockService:
+     def __init__(self, warehouses, journal):
+-        self._shelves = {name: Shelf(name) for name in warehouses}
++        self._shelves = {name: Shelf(name, journal.lock) for name in warehouses}
+         self._journal = journal
+ 
+     def receive(self, warehouse, item, pieces):
+diff --git a/stock/shelf.py b/stock/shelf.py
+--- a/stock/shelf.py
++++ b/stock/shelf.py
+@@ -1,12 +1,9 @@
+-import threading
+-
+-
+ class Shelf:
+-    """What is in one warehouse. Hold its lock to look at it or to change it."""
++    """What is in one warehouse. All share the lock of the journal."""
+ 
+-    def __init__(self, warehouse):
++    def __init__(self, warehouse, lock):
+         self.warehouse = warehouse
+-        self.lock = threading.Lock()
++        self.lock = lock
+         self._pieces = {}
+ 
+     def pieces(self, item):

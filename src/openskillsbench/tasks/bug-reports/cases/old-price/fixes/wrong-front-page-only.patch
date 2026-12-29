@@ -1,0 +1,26 @@
+The front page follows new prices now. A product that moves still stays in its old category, and
+products that are removed, or that get a new price together with their category, are still old on
+other pages.
+
+diff --git a/catalogue/cache.py b/catalogue/cache.py
+--- a/catalogue/cache.py
++++ b/catalogue/cache.py
+@@ -11,3 +11,7 @@ class Cache:
+ 
+     def forget(self, key):
+         self._kept.pop(key, None)
++
++    def forget_all(self, start):
++        for key in [key for key in self._kept if key.startswith(start)]:
++            self.forget(key)
+diff --git a/catalogue/catalogue.py b/catalogue/catalogue.py
+--- a/catalogue/catalogue.py
++++ b/catalogue/catalogue.py
+@@ -25,6 +25,7 @@ class Catalogue:
+         self._database.save(product)
+         self._cache.forget(f"product:{product.id}")
+         self._cache.forget(f"category:{product.category}")
++        self._cache.forget_all("cheapest:")
+ 
+     def remove(self, product_id):
+         self._database.remove(product_id)

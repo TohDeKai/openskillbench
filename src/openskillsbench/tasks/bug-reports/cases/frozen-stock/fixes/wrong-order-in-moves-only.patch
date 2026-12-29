@@ -1,0 +1,26 @@
+Moves now lock the two warehouses by name, so two moves cannot block each other. But the totals
+still lock them in the order of the list, and the month report still holds the journal while it
+waits for the warehouses.
+
+diff --git a/stock/service.py b/stock/service.py
+--- a/stock/service.py
++++ b/stock/service.py
+@@ -27,13 +27,15 @@ class StockService:
+     def move(self, item, source, target, pieces):
+         _check(pieces)
+         out_of, into = self._shelf(source), self._shelf(target)
+-        with out_of.lock:
++        if source == target:
++            return
++        first, second = sorted((out_of, into), key=lambda shelf: shelf.warehouse)
++        with first.lock, second.lock:
+             there = out_of.pieces(item)
+             if there < pieces:
+                 raise NotEnough(f"{source} has {there} of {item}, not {pieces}.")
+             self._change(out_of, item, -pieces)
+-            with into.lock:
+-                self._change(into, item, pieces)
++            self._change(into, item, pieces)
+ 
+     def count(self, warehouse, item):
+         shelf = self._shelf(warehouse)

@@ -1,0 +1,26 @@
+Purchases in the app count now. But the app writes a refund with a minus, and it is turned around
+once more, so a refund gives points. Messages where something is missing are still lost without a
+word.
+
+diff --git a/loyalty/reader.py b/loyalty/reader.py
+--- a/loyalty/reader.py
++++ b/loyalty/reader.py
+@@ -1,4 +1,5 @@
+ import json
++from datetime import datetime
+ 
+ PAID, REFUNDED = "order.paid", "order.refunded"
+ 
+@@ -14,4 +15,12 @@ def read(message):
+         raise BadMessage(f"This is not JSON: {error}") from error
+     if not isinstance(event, dict):
+         raise BadMessage("This is not a JSON object.")
++    if "eventId" in event:
++        event = {
++            "type": event.get("type"),
++            "event_id": event["eventId"],
++            "member_id": event.get("memberId") or None,
++            "total_cents": round(float(event.get("total", 0)) * 100),
++            "paid_at": datetime.fromisoformat(event["paidAt"]).timestamp(),
++        }
+     return event

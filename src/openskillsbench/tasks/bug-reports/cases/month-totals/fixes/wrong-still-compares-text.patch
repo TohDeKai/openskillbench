@@ -1,0 +1,34 @@
+The month is that of the shop now. But the times are still compared as text, so orders around
+midnight are in the wrong month when a till wrote them, and the page of the year still takes the
+month out of the text.
+
+diff --git a/revenue/dashboard.py b/revenue/dashboard.py
+--- a/revenue/dashboard.py
++++ b/revenue/dashboard.py
+@@ -25,7 +25,7 @@ class Dashboard:
+ 
+     def month(self, year, month, viewer_zone):
+         zone = ZoneInfo(viewer_zone)
+-        start, end = month_in(zone, year, month)
++        start, end = month_in(self._shop_zone, year, month)
+         orders = tuple(
+             Order(number, cents, shown_in(zone, placed_at))
+             for number, placed_at, cents in orders_between(self._connection, start, end)
+diff --git a/revenue/database.py b/revenue/database.py
+--- a/revenue/database.py
++++ b/revenue/database.py
+@@ -1,4 +1,5 @@
+ import sqlite3
++from datetime import timezone
+ 
+ TABLE = """
+ CREATE TABLE IF NOT EXISTS orders (
+@@ -20,7 +21,7 @@ def orders_between(connection, start, end):
+     return connection.execute(
+         "SELECT id, placed_at, cents FROM orders "
+         "WHERE placed_at >= ? AND placed_at < ? ORDER BY placed_at, id",
+-        (start.isoformat(), end.isoformat()),
++        (start.astimezone(timezone.utc).isoformat(), end.astimezone(timezone.utc).isoformat()),
+     ).fetchall()
+ 
+ 

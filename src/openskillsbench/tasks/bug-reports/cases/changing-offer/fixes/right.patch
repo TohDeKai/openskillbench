@@ -1,0 +1,36 @@
+Python’s `hash` of text is different in every process, so each process shared out the offers in its
+own way. The order of a set of offers depends on it as well. The number now comes from SHA-256, and
+the offers keep the order of the file.
+
+diff --git a/offers/campaigns.py b/offers/campaigns.py
+--- a/offers/campaigns.py
++++ b/offers/campaigns.py
+@@ -23,8 +23,8 @@ def load_campaigns(path):
+ 
+ 
+ def _campaign(name, about):
+-    # A set, because the same offer can be in the list twice.
+-    offers = {Offer(it["name"], it["percent"]) for it in about["offers"]}
++    # The same offer can be in the list twice. The order must stay, because offers are chosen by it.
++    offers = dict.fromkeys(Offer(it["name"], it["percent"]) for it in about["offers"])
+     if not offers:
+         raise ValueError(f"The campaign {name} has no offers.")
+     return Campaign(name, date.fromisoformat(about["until"]), tuple(offers))
+diff --git a/offers/choice.py b/offers/choice.py
+--- a/offers/choice.py
++++ b/offers/choice.py
+@@ -1,3 +1,6 @@
++import hashlib
++
++
+ def offer_for(customer, campaign):
+     """The offer of this customer in this campaign."""
+     return campaign.offers[_number(customer, campaign.name) % len(campaign.offers)]
+@@ -5,4 +8,6 @@ def offer_for(customer, campaign):
+ 
+ def _number(customer, campaign):
+     """A number that looks random, but is always the same for a customer in a campaign."""
+-    return abs(hash((customer, campaign)))
++    # Not `hash`, which is different in each process.
++    digest = hashlib.sha256(f"{campaign}/{customer}".encode()).digest()
++    return int.from_bytes(digest[:8])

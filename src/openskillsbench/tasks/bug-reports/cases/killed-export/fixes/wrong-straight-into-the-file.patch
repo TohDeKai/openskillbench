@@ -1,0 +1,49 @@
+Memory is fine now. But the lines go straight into the file of the accountants, so they can take one
+that is not finished, and a problem in the middle destroys the file of the night before. The totals
+come from another moment than the lines.
+
+diff --git a/export/database.py b/export/database.py
+--- a/export/database.py
++++ b/export/database.py
+@@ -31,5 +31,7 @@ def connect(path):
+ 
+ 
+ def all_sales(connection):
+-    rows = connection.execute("SELECT day, id, shop, item, pieces, cents FROM sales")
+-    return [Sale(*row) for row in rows]
++    rows = connection.execute(
++        "SELECT day, id, shop, item, pieces, cents FROM sales ORDER BY day, id"
++    )
++    return (Sale(*row) for row in rows)
+diff --git a/export/job.py b/export/job.py
+--- a/export/job.py
++++ b/export/job.py
+@@ -15,12 +15,19 @@ class Summary:
+ 
+ 
+ def export_sales(database, target):
+-    target = Path(target)
+-    with closing(connect(database)) as connection:
+-        sales = sorted(all_sales(connection), key=lambda sale: (sale.day, sale.id))
+-    lines = [line_for(sale) for sale in sales]
+-    cents = sum(sale.cents for sale in sales)
+-    content = "\n".join([first_line(len(sales), cents), column_names(), *lines]) + "\n"
+-    target.write_bytes(content.encode())
+-    sha256 = hashlib.sha256(target.read_bytes()).hexdigest()
+-    return Summary(len(sales), cents, sha256)
++    digest = hashlib.sha256()
++    with closing(connect(database)) as connection, Path(target).open("wb") as file:
++        count, cents = connection.execute(
++            "SELECT count(*), coalesce(sum(cents), 0) FROM sales"
++        ).fetchone()
++
++        def write(line):
++            data = f"{line}\n".encode()
++            digest.update(data)
++            file.write(data)
++
++        write(first_line(count, cents))
++        write(column_names())
++        for sale in all_sales(connection):
++            write(line_for(sale))
++    return Summary(count, cents, digest.hexdigest())

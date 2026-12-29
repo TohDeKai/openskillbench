@@ -20,12 +20,13 @@ Rival skills are compared head to head, on repeated runs of the same job-specifi
 
 ## Operating Context
 
-A web app served from the user's own computer. Runs use the user's API key, cost real money and can take a long time, so people leave and come back. Skills run inside Docker. Results are read on a desktop screen beside an editor, and shared as a report.
+A web app served from the user's own computer. Runs use an API key from whichever provider the user chooses, cost real money and can take a long time, so people leave and come back. Skills run inside Docker. Results are read on a desktop screen beside an editor, and shared as a report.
 
 ## Capabilities and Constraints
 
 - Compare 1 to 8 skills with a no-skill baseline. Quick check: 5 tasks, 3 runs each, never a verdict. Full run: 20 tasks, 5 runs each, 95% intervals and a verdict.
 - Code review is the only task type in the first version.
+- Any model the user has an API key for, if its provider offers an address in Anthropic's API format. One model per run. DeepSeek is the first one tested.
 - Finished runs save themselves. Each run keeps its own spending limit.
 - "Self-saved" marks a user's own results. "Verified" marks results the maintainers re-ran.
 - No overall score, no winner badge and no ranking.

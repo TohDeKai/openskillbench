@@ -1,0 +1,28 @@
+The number comes from BLAKE2 instead of `hash`, and the offers are sorted, so that both are the same
+in every process.
+
+diff --git a/offers/campaigns.py b/offers/campaigns.py
+--- a/offers/campaigns.py
++++ b/offers/campaigns.py
+@@ -27,4 +27,4 @@ def _campaign(name, about):
+     offers = {Offer(it["name"], it["percent"]) for it in about["offers"]}
+     if not offers:
+         raise ValueError(f"The campaign {name} has no offers.")
+-    return Campaign(name, date.fromisoformat(about["until"]), tuple(offers))
++    return Campaign(name, date.fromisoformat(about["until"]), tuple(sorted(offers, key=lambda it: (it.percent, it.name))))
+diff --git a/offers/choice.py b/offers/choice.py
+--- a/offers/choice.py
++++ b/offers/choice.py
+@@ -1,3 +1,6 @@
++from hashlib import blake2b
++
++
+ def offer_for(customer, campaign):
+     """The offer of this customer in this campaign."""
+     return campaign.offers[_number(customer, campaign.name) % len(campaign.offers)]
+@@ -5,4 +8,4 @@ def offer_for(customer, campaign):
+ 
+ def _number(customer, campaign):
+     """A number that looks random, but is always the same for a customer in a campaign."""
+-    return abs(hash((customer, campaign)))
++    return int(blake2b(repr((customer, campaign)).encode(), digest_size=8).hexdigest(), 16)

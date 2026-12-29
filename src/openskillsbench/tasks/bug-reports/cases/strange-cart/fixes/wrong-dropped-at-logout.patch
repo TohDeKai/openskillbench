@@ -1,0 +1,15 @@
+The guest’s cart is dropped when somebody logs out. Switching accounts happens without logging out,
+so the next account still gets the things.
+
+diff --git a/cart/service.py b/cart/service.py
+--- a/cart/service.py
++++ b/cart/service.py
+@@ -43,6 +43,8 @@ class CartService:
+ 
+     def log_out(self, session):
+         self._users.pop(session, None)
++        self._guests.pop(session, None)
++        self._summaries.pop(session, None)
+ 
+     def check_out(self, session):
+         bought = self.items(session)

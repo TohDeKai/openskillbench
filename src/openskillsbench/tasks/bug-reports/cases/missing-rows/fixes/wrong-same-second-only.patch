@@ -1,0 +1,48 @@
+Orders from the same second are all there now. Drafts are still taken out after the page was cut, so
+a page with drafts is shorter and ends the list.
+
+diff --git a/orders/cursor.py b/orders/cursor.py
+--- a/orders/cursor.py
++++ b/orders/cursor.py
+@@ -8,8 +8,8 @@ class BadCursor(ValueError):
+     pass
+ 
+ 
+-def write_cursor(created_at):
+-    return base64.urlsafe_b64encode(json.dumps(created_at).encode()).decode()
++def write_cursor(order):
++    return base64.urlsafe_b64encode(json.dumps([order.created_at, order.id]).encode()).decode()
+ 
+ 
+ def read_cursor(text):
+@@ -17,6 +17,6 @@ def read_cursor(text):
+         found = json.loads(base64.urlsafe_b64decode(text.encode()))
+     except ValueError as error:
+         raise BadCursor(f"This is not one of our cursors: {text!r}") from error
+-    if type(found) is not int:
++    if not isinstance(found, list) or [type(it) for it in found] != [int, int]:
+         raise BadCursor(f"This is not one of our cursors: {text!r}")
+     return found
+diff --git a/orders/database.py b/orders/database.py
+--- a/orders/database.py
++++ b/orders/database.py
+@@ -30,8 +30,8 @@ def newest_orders(connection, customer, limit, before=None):
+     """The newest orders of this customer, or the newest ones before a moment."""
+     rows = connection.execute(
+         "SELECT id, created_at, status, cents FROM orders "
+-        "WHERE customer = ? AND (? IS NULL OR created_at < ?) "
++        "WHERE customer = ? AND (created_at, id) < (?, ?) "
+         "ORDER BY created_at DESC, id DESC LIMIT ?",
+-        (customer, before, before, limit),
++        (customer, *(before or (2**63 - 1, 0)), limit),
+     )
+     return [Order(*row) for row in rows]
+diff --git a/orders/pages.py b/orders/pages.py
+--- a/orders/pages.py
++++ b/orders/pages.py
+@@ -15,4 +15,4 @@ def page(connection, customer, size=50, after=None):
+     found = newest_orders(connection, customer, size, before)
+     orders = [order for order in found if order.status != DRAFT]
+     is_last = len(orders) < size
+-    return Page(orders, None if is_last else write_cursor(orders[-1].created_at))
++    return Page(orders, None if is_last else write_cursor(orders[-1]))

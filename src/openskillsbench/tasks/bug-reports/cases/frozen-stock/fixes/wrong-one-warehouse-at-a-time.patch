@@ -1,0 +1,42 @@
+Nothing holds two warehouses any more, so nothing freezes. But while a piece is on its way it is in
+no warehouse, so the totals and the month report are wrong.
+
+diff --git a/stock/service.py b/stock/service.py
+--- a/stock/service.py
++++ b/stock/service.py
+@@ -22,7 +22,8 @@ class StockService:
+         _check(pieces)
+         shelf = self._shelf(warehouse)
+         with shelf.lock:
+-            self._change(shelf, item, pieces)
++            shelf.change(item, pieces)
++        self._journal.write(Line(item, warehouse, pieces))
+ 
+     def move(self, item, source, target, pieces):
+         _check(pieces)
+@@ -31,9 +32,11 @@ class StockService:
+             there = out_of.pieces(item)
+             if there < pieces:
+                 raise NotEnough(f"{source} has {there} of {item}, not {pieces}.")
+-            self._change(out_of, item, -pieces)
+-            with into.lock:
+-                self._change(into, item, pieces)
++            out_of.change(item, -pieces)
++        self._journal.write(Line(item, source, -pieces))
++        with into.lock:
++            into.change(item, pieces)
++        self._journal.write(Line(item, target, pieces))
+ 
+     def count(self, warehouse, item):
+         shelf = self._shelf(warehouse)
+@@ -58,10 +61,6 @@ class StockService:
+             total.update(pieces)
+         return dict(total)
+ 
+-    def _change(self, shelf, item, pieces):
+-        shelf.change(item, pieces)
+-        self._journal.write(Line(item, shelf.warehouse, pieces))
+-
+     def _shelf(self, warehouse):
+         if warehouse not in self._shelves:
+             raise UnknownWarehouse(f"There is no warehouse {warehouse}.")

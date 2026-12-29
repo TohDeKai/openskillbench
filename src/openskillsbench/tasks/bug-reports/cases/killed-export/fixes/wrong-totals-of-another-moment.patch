@@ -1,0 +1,55 @@
+Memory is fine and the file appears in one step. But the totals are read before the sales, without a
+transaction, so a sale that comes in between is in the lines and not in the first line.
+
+diff --git a/export/database.py b/export/database.py
+--- a/export/database.py
++++ b/export/database.py
+@@ -31,5 +31,7 @@ def connect(path):
+ 
+ 
+ def all_sales(connection):
+-    rows = connection.execute("SELECT day, id, shop, item, pieces, cents FROM sales")
+-    return [Sale(*row) for row in rows]
++    rows = connection.execute(
++        "SELECT day, id, shop, item, pieces, cents FROM sales ORDER BY day, id"
++    )
++    return (Sale(*row) for row in rows)
+diff --git a/export/job.py b/export/job.py
+--- a/export/job.py
++++ b/export/job.py
+@@ -1,7 +1,9 @@
+ import hashlib
+ from contextlib import closing
+ from dataclasses import dataclass
++from itertools import chain
+ from pathlib import Path
++from tempfile import TemporaryDirectory
+ 
+ from export.database import all_sales, connect
+ from export.lines import column_names, first_line, line_for
+@@ -16,11 +18,17 @@ class Summary:
+ 
+ def export_sales(database, target):
+     target = Path(target)
+-    with closing(connect(database)) as connection:
+-        sales = sorted(all_sales(connection), key=lambda sale: (sale.day, sale.id))
+-    lines = [line_for(sale) for sale in sales]
+-    cents = sum(sale.cents for sale in sales)
+-    content = "\n".join([first_line(len(sales), cents), column_names(), *lines]) + "\n"
+-    target.write_bytes(content.encode())
+-    sha256 = hashlib.sha256(target.read_bytes()).hexdigest()
+-    return Summary(len(sales), cents, sha256)
++    digest = hashlib.sha256()
++    with TemporaryDirectory(dir=target.absolute().parent.parent) as folder:
++        unfinished = Path(folder, target.name)
++        with closing(connect(database)) as connection, unfinished.open("wb") as file:
++            count, cents = connection.execute(
++                "SELECT count(*), coalesce(sum(cents), 0) FROM sales"
++            ).fetchone()
++            start = [first_line(count, cents), column_names()]
++            for line in chain(start, map(line_for, all_sales(connection))):
++                data = f"{line}\n".encode()
++                digest.update(data)
++                file.write(data)
++        unfinished.replace(target)
++    return Summary(count, cents, digest.hexdigest())

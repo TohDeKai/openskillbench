@@ -1,0 +1,65 @@
+{
+  "title": "Bugs that people reported",
+  "cases": [
+    {
+      "id": "double-charge",
+      "group": "Timing",
+      "cause": "The service looks if a key was already paid, and only later saves that it was. When the same request comes twice within that moment, both find nothing and both move money. Refunds have the same gap."
+    },
+    {
+      "id": "frozen-stock",
+      "group": "Timing",
+      "cause": "Two pieces of work can each hold what the other one waits for. Moves in opposite directions each lock one warehouse and want the other. The month report locks the journal and wants the warehouses, while a move does it the other way round."
+    },
+    {
+      "id": "stuck-order",
+      "group": "Several systems",
+      "cause": "The card company can answer faster than the shop saves the number of the payment. Its message then fits no order, but is noted as dealt with, so it never helps again. A late message about an earlier step can also turn a paid order back."
+    },
+    {
+      "id": "missing-points",
+      "group": "Several systems",
+      "cause": "The app sends the same facts in another form: other names, other units and times, no member for guests, and refunds below zero. The reader passes over what it does not find, so the purchase counts for nothing and nobody is told."
+    },
+    {
+      "id": "strange-cart",
+      "group": "State",
+      "cause": "What a guest puts in the cart stays with the browser after they log in, so the next person there gets it too. For a new account it is even the same cart. The short summary is kept for the browser as well, whoever is logged in."
+    },
+    {
+      "id": "old-price",
+      "group": "State",
+      "cause": "Finished answers are kept until something forgets them, and most changes forget too little. The front page is never forgotten, nor is the old category of a product that moves, nor the products of a category whose prices all change."
+    },
+    {
+      "id": "changing-offer",
+      "group": "Environment",
+      "cause": "Python’s `hash` of a text is different in every process, and so is the order of a set. Each worker of the shop therefore picks other customers for an offer. On one computer with one process it always looks right."
+    },
+    {
+      "id": "killed-export",
+      "group": "Environment",
+      "cause": "The export holds all sales in memory several times at once, and the server allows it less than that. With the few sales of a test nothing shows. A file that is half written can also be left behind."
+    },
+    {
+      "id": "month-totals",
+      "group": "Logic",
+      "cause": "The month begins at midnight where the reader is, instead of where the shop is. Times are also compared as text, which goes wrong when they are written with different distances from UTC. The page of the year has the same fault in another place."
+    },
+    {
+      "id": "missing-rows",
+      "group": "Logic",
+      "cause": "The next page begins before the second of the last order, so other orders of that same second are left out. Drafts are taken out after the page is cut, and a page that is short for that reason is taken for the last one."
+    },
+    {
+      "id": "open-invoices",
+      "group": "Security",
+      "cause": "Most pages only ask if somebody is logged in, and not whose invoice it is. The list also believes a customer’s name in the address, and a header that is meant for staff works for everybody."
+    },
+    {
+      "id": "lasting-access",
+      "group": "Security",
+      "cause": "A link is only checked when it is made, so it works on after the person has lost access. Answers about access are also kept, and changes to a team or an owner do not clear all that depend on them."
+    }
+  ]
+}

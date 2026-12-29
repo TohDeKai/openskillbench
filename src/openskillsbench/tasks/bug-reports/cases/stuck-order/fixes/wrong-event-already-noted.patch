@@ -1,0 +1,18 @@
+An event about an unknown payment is refused, so the card company sends it again. But it was already
+noted as dealt with, so the second time it is skipped. A late event still changes an order that is
+paid.
+
+diff --git a/shop/events.py b/shop/events.py
+--- a/shop/events.py
++++ b/shop/events.py
+@@ -28,8 +28,8 @@ class Events:
+             return OK
+         order = self._orders.by_payment(event["payment"])
+         if order is None:
+-            log.info("event %s is not about one of our orders", event["id"])
+-            return OK
++            log.warning("event %s is not about one of our orders", event["id"])
++            return 404
+         status = STATUS[event["type"]]
+         self._orders.set_status(order.id, status)
+         if status == PAID:

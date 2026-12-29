@@ -1,0 +1,15 @@
+{
+  "title": "Heroes, the first screen of a web page",
+  "briefs": [
+    {"id": "real-estate", "kind": "hero", "title": "Halvorsen Pike, a real estate firm"},
+    {"id": "todo-app", "kind": "hero", "title": "Smallday, a todo app for three things a day"},
+    {"id": "passport-office", "kind": "hero", "title": "Norvale Passport Office, a government agency"},
+    {"id": "running-shoes", "kind": "hero", "title": "Twicerun, a shop for repaired running shoes"},
+    {"id": "broken-change", "kind": "hero", "title": "Firstbad, a tool that finds the change that broke a service"},
+    {"id": "knee-clinic", "kind": "hero", "title": "Kneework, a clinic that only treats knees"},
+    {"id": "photographer", "kind": "hero", "title": "Mirela Osei, a photographer of buildings"},
+    {"id": "food-charity", "kind": "hero", "title": "Fourth Plate, a food charity"},
+    {"id": "map-museum", "kind": "hero", "title": "The Fold, a small museum of maps"},
+    {"id": "bakery", "kind": "hero", "title": "Aldergate Bread, a neighbourhood bakery"}
+  ]
+}

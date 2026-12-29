@@ -1,0 +1,17 @@
+The page from the report is closed. The document, sending, credit notes, the list with `?customer=`
+and the header of the staff are all still open.
+
+diff --git a/portal/app.py b/portal/app.py
+--- a/portal/app.py
++++ b/portal/app.py
+@@ -34,7 +34,9 @@ class Portal:
+ 
+     def _show(self, request, user, number):
+         invoice = self._records.invoice(number)
+-        return Response(200, as_json(invoice)) if invoice else NOT_FOUND
++        if invoice is None or not (user.is_staff or invoice.customer == user.customer):
++            return NOT_FOUND
++        return Response(200, as_json(invoice))
+ 
+     def _pdf(self, request, user, number):
+         invoice = self._records.invoice(number)

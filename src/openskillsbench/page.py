@@ -1,0 +1,250 @@
+"""The parts of the results page that every kind of task shares.
+
+The green top gives the answer, with one lane for each setup. Everything below it is the evidence.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from html import escape
+from pathlib import Path
+from typing import Any
+
+from openskillsbench.look import FONT_RULE, LOOK
+from openskillsbench.model import Outcome
+from openskillsbench.results import Comparison, Gap, Review, SetupResult, duration, money
+
+CSS = (Path(__file__).parent / "results.css").read_text()
+# A page without this mark was made with an older look, and can be made again.
+MARK = '<meta name="generator" content="openskillsbench, look 3">'
+OUTCOMES = {
+    Outcome.FINISHED: "Finished",
+    Outcome.TIME_LIMIT: "Stopped at the time limit",
+    Outcome.SPENDING_LIMIT: "Stopped at the spending limit",
+    Outcome.LENGTH_LIMIT: "Stopped because its answers were too long",
+    Outcome.ERROR: "Failed",
+}
+COLOUR = {"more": "good", "fewer": "bad", "too close to call": "open"}
+
+
+@dataclass(frozen=True, slots=True)
+class Lane:
+    """One setup in the answer. The words are HTML, apart from the name."""
+
+    result: SetupResult[Any]
+    figure: str
+    of: str
+    each: str
+    more: str = ""
+
+
+def has_new_look(file: Path) -> bool:
+    return MARK in file.read_text("utf-8", "replace")
+
+
+def text(value: object) -> str:
+    return escape(str(value))
+
+
+def raw(value: object) -> str:
+    return f"<bdi>{text(value)}</bdi>"
+
+
+def count(number: int, thing: str, things: str = "") -> str:
+    return f"{number:,} {thing if number == 1 else things or f'{thing}s'}"
+
+
+def in_lanes[R: SetupResult[Any]](page: Comparison[Any, R]) -> tuple[R, ...]:
+    """The two skills and then no skill: the order of the lanes on every page."""
+    none, *skills = page.results
+    return (*skills, none)
+
+
+def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
+    a, b = (result.setup.label for result in page.results[1:])
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
+{FONT_RULE}; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">{MARK}
+<title>{text(a)} or {text(b)}? openskillsbench</title>
+<style>{LOOK}{CSS}</style>
+</head>
+<body>
+{_stand_in(page)}<header class="brand"><div class="in">openskillsbench</div></header>
+<main><div class="band"><div class="in">{top}</div></div>
+<div class="in">{"".join(parts)}</div></main>
+</body>
+</html>
+"""
+
+
+def _stand_in(page: Comparison[Any, Any]) -> str:
+    if not page.run.stand_in:
+        return ""
+    return """<aside class="alert"><div class="in"><strong>These numbers are made up.</strong>
+<p>No real model was used and nothing was spent. This page only shows that the comparison works.</p>
+</div></aside>"""
+
+
+def notice(heading: str, body: str) -> str:
+    """The top of a page that has no answer yet."""
+    return f'<h1>{heading}</h1><p class="lead">{body}</p>'
+
+
+def answer[R: SetupResult[Any]](
+    sentence: str,
+    notes: Iterable[str],
+    lanes: Sequence[Lane],
+    gaps: Sequence[Gap[R]],
+    calls: Callable[[Gap[R]], tuple[str, str]],
+) -> str:
+    """`calls` gives the words for a gap, and what it rests on."""
+    said = "".join(f'<p class="lead">{text(note)}</p>' for note in notes)
+    against_none, between = gaps[:2], gaps[2]
+    a, b, none = lanes
+    shown = "".join(
+        _lane(lane, none, _call(gap, calls)) for lane, gap in zip((a, b), against_none, strict=True)
+    )
+    names = f"{text(between.first.setup.label)} against {text(between.second.setup.label)}"
+    words, why = calls(between)
+    return f"""<h1>{text(sentence)}</h1>{said}
+<div class="lanes">{shown}{_lane(none, none, "")}
+<div class="between"><p><strong>{names}</strong><br>{why}</p>
+<p class="call {COLOUR[between.verdict]}"><strong>{words}</strong></p></div></div>"""
+
+
+def _call[R: SetupResult[Any]](gap: Gap[R], calls: Callable[[Gap[R]], tuple[str, str]]) -> str:
+    words, why = calls(gap)
+    return f"""<p class="call {COLOUR[gap.verdict]}"><strong>{words}</strong>
+Against no skill: {why[0].lower()}{why[1:]}</p>"""
+
+
+def _lane(lane: Lane, none: Lane, call: str) -> str:
+    result, name = lane.result, f"lane-{lane.result.setup.id}"
+    extra = (result.cost_usd or 0) - (none.result.cost_usd or 0)
+    against = ""
+    if call:
+        is_same = money(result.cost_usd or 0) == money(none.result.cost_usd or 0)
+        more = f"{money(abs(extra))} {'more' if extra > 0 else 'less'} than no skill"
+        against = "<br>The same as no skill" if is_same else f"<br>{more}"
+    last = call or '<p class="base">What both skills are measured against.</p>'
+    return f"""<section class="lane{"" if call else " none"}" aria-labelledby="{name}">
+<h2 class="name" id="{name}">{text(result.setup.label)}</h2>
+<div><p class="score"><span class="big">{lane.figure}</span> {lane.of}</p>{lane.more}</div>
+<p class="cost"><strong>{money(result.cost_usd or 0)}</strong> {lane.each}{against}</p>
+{last}</section>"""
+
+
+def facts(page: Comparison[Any, Any], task: str, things: str, planned: int) -> str:
+    model = page.run.settings.model
+    thinking = f", {model.thinking} thinking" if model.thinking else ""
+    made = datetime.fromisoformat(page.run.created)
+    cost = "of made-up cost in total" if page.run.stand_in else "in total"
+    shown = (
+        ("Task", text(task)),
+        ("Model", f"{text(model.name)}{thinking}"),
+        ("Finished", f"{len(page.reviews)} of {planned} {things}, {made.day} {made:%B %Y}"),
+        ("Spent", f"{money(page.spent_usd)} {cost}, with tries that did not finish"),
+    )
+    items = "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in shown)
+    return f'<dl class="facts">{items}</dl>'
+
+
+def section(name: str, heading: str, body: str, say: str = "") -> str:
+    said = f'<p class="say">{say}</p>' if say else ""
+    return f"""<section aria-labelledby="{name}"><h2 id="{name}">{heading}</h2>{said}{body}
+</section>"""
+
+
+def fold(name: str, heading: str, hint: str, body: str, tag: str = "h2") -> str:
+    """A part that few people need. Its heading says what is in it."""
+    return f"""<details class="fold" id="{name}"><summary><{tag}>{heading}</{tag}>
+<span>{hint}</span></summary>{body}</details>"""
+
+
+def table(caption: str, head: Sequence[str], rows: Iterable[Sequence[str]], kind: str) -> str:
+    top = "".join(f'<th scope="col" role="columnheader">{cell}</th>' for cell in head)
+    body = "".join(
+        f'<tr role="row"><th scope="row" role="rowheader">{first}</th>'
+        + "".join(
+            f'<td role="cell" data-label="{label}">{cell}</td>'
+            for label, cell in zip(head[1:], cells, strict=True)
+        )
+        + "</tr>"
+        for first, *cells in rows
+    )
+    return f"""<table role="table" class="{kind}"><caption>{caption}</caption>
+<thead role="rowgroup"><tr role="row">{top}</tr></thead>
+<tbody role="rowgroup">{body}</tbody></table>"""
+
+
+def figures(review: Review[Any], *results: str) -> str:
+    has_skill = review.planned.setup != "none"
+    shown = (
+        OUTCOMES[review.outcome],
+        *(("Told to go on",) if review.told_to_go_on else ()),
+        *results,
+        count(review.tokens, "token"),
+        money(review.cost_usd),
+        duration(review.seconds),
+        *(("Skill loaded" if review.loaded_skill else "Skill did not load",) if has_skill else ()),
+    )
+    return "".join(f"<span>{figure}</span>" for figure in shown)
+
+
+def how_to_read(page: Comparison[Any, Any], key: Iterable[str], more: Iterable[str]) -> str:
+    """The rules that can change how you see the answer stay open. The others are a click away."""
+    first = "".join(f"<li>{item}</li>" for item in key)
+    rest = "".join(f"<li>{item}</li>" for item in (*more, *_facts(page)))
+    measured = fold(
+        "measured",
+        "How it was measured",
+        "The sandbox, the prices and the versions",
+        f'<ul class="rules">{rest}</ul>',
+        "h3",
+    )
+    return section("how", "How to read this", f'<ul class="rules">{first}</ul>{measured}')
+
+
+def _facts(page: Comparison[Any, Any]) -> Iterator[str]:
+    run, model = page.run, page.run.settings.model
+    if any(review.told_to_go_on is not None for review in page.reviews):
+        yield (
+            "Nobody answers the agent’s questions. If it stops before its answer is saved, it is "
+            "told once that nobody can answer, and to finish. Every setup gets the same words, "
+            "and what follows counts in its cost and time. A skill that works by asking you "
+            "things may do better in real work."
+        )
+    used = ", ".join(
+        f"{text(result.setup.label)}: {result.used_built_in} of {len(result.reviews)} runs"
+        for result in page.results
+    )
+    yield f"Claude Code’s own built-in skills stay on in every setup. Runs that used one: {used}."
+    asked = Counter(call.asked_for for review in page.reviews for call in review.calls)
+    asked.pop(model.name, None)
+    others = ", ".join(f"{raw(name)} ({count(n, 'call')})" for name, n in asked.items())
+    yield f"Calls that asked for another model than {text(model.name)}: {others or 'none'}."
+    yield f"The model’s address is {text(model.address)}."
+    if model.thinking:
+        yield (
+            f"The model was asked to think at the level “{model.thinking}” in every setup. With "
+            "another level, the result could be another one."
+        )
+    for prices in run.prices_used:
+        each = ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in asdict(prices).items())
+        yield f"Prices in US dollars per million tokens: {each}."
+    if len(run.prices_used) > 1:
+        yield "The prices changed during this run. Each call is counted at the price set then."
+    yield "Average costs leave out tries that failed. The total under the answer includes them."
+    prints = (f"{text(s.label)} {s.skill.fingerprint[:12]}" for s in run.setups if s.skill)
+    yield (
+        f"Claude Code {text(run.claude_code)}. Fingerprints: {', '.join(prints)}, "
+        f"task {run.task_fingerprint[:12]}. "
+        f"Sandbox image {text(', '.join(run.image_ids))}. Run {text(run.id)}."
+    )

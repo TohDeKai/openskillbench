@@ -1,0 +1,23 @@
+Each download asks again if the person has access. But the answer comes from the ones that were
+kept, and those stay the same when somebody leaves a team, when a team is taken off, or when there
+is a new owner.
+
+diff --git a/sharing/documents.py b/sharing/documents.py
+--- a/sharing/documents.py
++++ b/sharing/documents.py
+@@ -1,5 +1,5 @@
+ from sharing.access import Access
+-from sharing.links import Links, NoAccess
++from sharing.links import LinkEnded, Links, NoAccess
+ 
+ 
+ class Documents:
+@@ -37,4 +37,7 @@ class Documents:
+         return self._links.make(name, person)
+ 
+     def download(self, text):
+-        return self._contents[self._links.find(text).document]
++        link = self._links.find(text)
++        if not self.can_open(link.document, link.person):
++            raise LinkEnded("This link does not work any more.")
++        return self._contents[link.document]

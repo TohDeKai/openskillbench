@@ -1,0 +1,36 @@
+[project]
+name = "openskillsbench"
+version = "0.1.0"
+description = "Compare agent skills on the same task, by bugs found and cost."
+requires-python = ">=3.12"
+dependencies = ["pyyaml>=6"]
+
+[project.scripts]
+openskillsbench = "openskillsbench.cli:main"
+
+[dependency-groups]
+dev = ["mypy", "pytest", "pytest-xdist", "ruff", "types-pyyaml"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["docker: needs Docker running; uses only the stand-in model"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["src/openskillsbench/tasks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "C90", "RUF"]
+ignore = ["S603", "S607", "RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+files = ["src/openskillsbench"]
+exclude = ["src/openskillsbench/tasks/"]

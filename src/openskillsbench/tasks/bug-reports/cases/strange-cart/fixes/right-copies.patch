@@ -1,0 +1,55 @@
+Saved carts are copied when they go in and out, the guest’s cart is dropped at login, and summaries
+are kept for the owner of a cart instead of the session.
+
+diff --git a/cart/saved.py b/cart/saved.py
+--- a/cart/saved.py
++++ b/cart/saved.py
+@@ -5,7 +5,7 @@ class SavedCarts:
+         self._carts = {}
+ 
+     def load(self, user):
+-        return self._carts.get(user, {})
++        return dict(self._carts.get(user, {}))
+ 
+     def save(self, user, cart):
+-        self._carts[user] = cart
++        self._carts[user] = dict(cart)
+diff --git a/cart/service.py b/cart/service.py
+--- a/cart/service.py
++++ b/cart/service.py
+@@ -26,9 +26,10 @@ class CartService:
+ 
+     def summary(self, session):
+         """The number of pieces and the price, for the top of the page."""
+-        if session not in self._summaries:
+-            self._summaries[session] = summarise(self._cart(session), self._prices)
+-        return self._summaries[session]
++        owner = self._owner(session)
++        if owner not in self._summaries:
++            self._summaries[owner] = summarise(self._cart(session), self._prices)
++        return self._summaries[owner]
+ 
+     def log_in(self, session, user):
+         guest = self._guests.get(session, {})
+@@ -38,8 +39,10 @@ class CartService:
+                 cart[item] = cart.get(item, 0) + pieces
+         else:
+             cart = guest
+-        self._saved.save(user, cart)
+         self._users[session] = user
++        self._keep(session, cart)
++        self._guests.pop(session, None)
++        self._summaries.pop(("guest", session), None)
+ 
+     def log_out(self, session):
+         self._users.pop(session, None)
+@@ -59,4 +62,8 @@ class CartService:
+             self._saved.save(user, cart)
+         else:
+             self._guests[session] = cart
+-        self._summaries.pop(session, None)
++        self._summaries.pop(self._owner(session), None)
++
++    def _owner(self, session):
++        user = self._users.get(session)
++        return ("account", user) if user else ("guest", session)

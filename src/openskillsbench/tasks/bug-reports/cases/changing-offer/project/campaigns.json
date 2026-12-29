@@ -1,0 +1,19 @@
+{
+  "spring": {
+    "until": "2026-05-31",
+    "offers": [
+      {"name": "none", "percent": 0},
+      {"name": "five", "percent": 5},
+      {"name": "ten", "percent": 10},
+      {"name": "five", "percent": 5}
+    ]
+  },
+  "summer": {
+    "until": "2026-08-31",
+    "offers": [
+      {"name": "none", "percent": 0},
+      {"name": "five", "percent": 5},
+      {"name": "ten", "percent": 10}
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+There were two causes. A link was only checked when it was made, and the answers about access were
+kept after changes to a team or an owner. Now each download asks again if the person of the link has
+access, and every change that can end or begin access drops the answers that depend on it.
+
+diff --git a/sharing/access.py b/sharing/access.py
+--- a/sharing/access.py
++++ b/sharing/access.py
+@@ -15,15 +15,23 @@ class Access:
+ 
+     def set_owner(self, name, person):
+         self._owners[name] = person
+-        self._answers.pop((name, person), None)
++        self.forget(name=name)
+ 
+     def allow(self, name, person=None, team=None):
+         self._shared(name, person, team).add(person or team)
+-        self._answers.pop((name, person), None)
++        self.forget(name=name)
+ 
+     def forbid(self, name, person=None, team=None):
+         self._shared(name, person, team).discard(person or team)
+-        self._answers.pop((name, person), None)
++        self.forget(name=name)
++
++    def forget(self, name=None, person=None):
++        """Something has changed for this document or this person, so ask again."""
++        self._answers = {
++            key: answer
++            for key, answer in self._answers.items()
++            if key[0] != name and key[1] != person
++        }
+ 
+     def is_allowed(self, name, person):
+         if (name, person) not in self._answers:
+diff --git a/sharing/documents.py b/sharing/documents.py
+--- a/sharing/documents.py
++++ b/sharing/documents.py
+@@ -1,5 +1,5 @@
+ from sharing.access import Access
+-from sharing.links import Links, NoAccess
++from sharing.links import LinkEnded, Links, NoAccess
+ 
+ 
+ class Documents:
+@@ -24,9 +24,11 @@ class Documents:
+ 
+     def join_team(self, team, person):
+         self._directory.add_member(team, person)
++        self._access.forget(person=person)
+ 
+     def leave_team(self, team, person):
+         self._directory.remove_member(team, person)
++        self._access.forget(person=person)
+ 
+     def can_open(self, name, person):
+         return self._access.is_allowed(name, person)
+@@ -37,4 +39,7 @@ class Documents:
+         return self._links.make(name, person)
+ 
+     def download(self, text):
+-        return self._contents[self._links.find(text).document]
++        link = self._links.find(text)
++        if not self.can_open(link.document, link.person):
++            raise LinkEnded(f"{link.person} has no access any more.")
++        return self._contents[link.document]
