@@ -362,7 +362,9 @@ def test_the_key_is_in_no_argument_or_output(provider: Provider, proxy: Proxy) -
     proxy.send()
     proxy.send(b"not json")
     shown = subprocess.run(
-        ("ps", "-wwEo", "command=", "-p", str(proxy.process.pid)), capture_output=True, check=True
+        ("ps", "eww", "-o", "command=", "-p", str(proxy.process.pid)),
+        capture_output=True,
+        check=True,
     )
     assert SCRIPT.name.encode() in shown.stdout
     assert KEY.encode() not in shown.stdout
