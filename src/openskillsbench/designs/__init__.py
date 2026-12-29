@@ -22,12 +22,13 @@ nothing that comes below it. On a laptop, 1280 by 800, all of it shows without s
 """
 RULES = """\
 Write it as one file, index.html, in this folder, with its CSS and JavaScript inside it. Keep it \
-under 1 MB. How it looks is up to you. It has to work on a laptop and on a phone.
+under 1 MB. It has to work on a laptop and on a phone.
+
+The brief says how it should look. Follow that, and decide the rest yourself.
 
 There is no internet here, so web fonts, libraries, photos and other outside files do not load. \
-Draw any pictures yourself, with CSS or SVG. These fonts are installed, and visitors will have \
-them too: Inter, Inter Display, Manrope, Karla, League Spartan, Bebas Neue, EB Garamond, \
-Vollkorn and JetBrains Mono.
+Draw any pictures yourself, with CSS or SVG. Which fonts you use is up to you. Only installed \
+ones show, and `fc-list : family` lists them.
 
 You can look at your page. `screenshot index.html laptop.png` saves what a laptop shows first, \
 and `screenshot index.html phone.png 375x812` what a phone shows first. Run `screenshot` by \

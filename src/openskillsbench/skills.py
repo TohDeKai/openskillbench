@@ -30,6 +30,15 @@ def check_skill(folder: Path) -> Skill:
         raise UserError(f"The skill at {folder} cannot be read: {error.strerror}.") from None
 
 
+def description_of(folder: Path) -> str:
+    """What the skill says about itself, in one line. Empty if that cannot be read."""
+    try:
+        description = _front_matter(folder / "SKILL.md").get("description")
+    except (UserError, OSError):
+        return ""  # The skill can still be chosen, and is then told apart by `check_skill`.
+    return " ".join(description.split()) if isinstance(description, str) else ""
+
+
 def fingerprint(folder: Path) -> str:
     total = hashlib.sha256()
     for kind, path, content in sorted(_contents(folder)):

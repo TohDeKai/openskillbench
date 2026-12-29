@@ -11,3 +11,5 @@
 - A button for each plan: "Ask for a site visit".
 
 **What has to work:** switching between paying monthly and yearly, with the saving shown. A visitor can enter how many homes the building has and see which plan fits, including when none does.
+
+**How it should look:** Businesslike and tidy, fit to be shown at a residents' meeting. Few lines, one accent colour, and prices that line up. The plan that most buildings choose may stand out a little, but the others stay just as easy to read.

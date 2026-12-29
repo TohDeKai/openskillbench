@@ -1,8 +1,8 @@
 // Turns the two skill fields into dropdowns that you can search. A folder can still be pasted.
 // Without this script they stay plain fields, with the suggestions of the browser.
-const skills = [...(document.getElementById("installed")?.options ?? [])].map(({ value }) => {
+const skills = [...(document.getElementById("installed")?.options ?? [])].map(({ value, dataset }) => {
   const [, name, place] = value.match(/^(.*) \(([^()]*)\)$/) ?? [value, value, ""];
-  return { value, name, place, words: value.toLowerCase() };
+  return { value, name, place, about: dataset.about, words: value.toLowerCase() };
 });
 const isFolder = (typed) => typed.startsWith("~") || typed.includes("/");
 
@@ -28,7 +28,7 @@ function choicesFor(typed) {
   return { found, said: found.length ? `${found.length} of ${skills.length} skills` : none };
 }
 
-// Names come from folders on this computer, so they are only ever set as text.
+// Names and descriptions come from files on this computer, so they are only ever set as text.
 function element(tag, attributes, text = "") {
   const made = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
@@ -116,10 +116,11 @@ class Dropdown {
     this.list.children[this.#active]?.scrollIntoView({ block: "nearest" });
   }
 
-  #option({ value, name, place }, index) {
+  #option({ value, name, place, about }, index) {
     const option = element("div", { id: `${this.list.id}-${index}`, role: "option" });
     option.setAttribute("aria-selected", String(value === this.kept));
     option.append(element("b", {}, name), " ", element("span", {}, place));
+    if (about) option.append(" ", element("small", {}, about));
     return option;
   }
 

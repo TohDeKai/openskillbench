@@ -9,14 +9,29 @@ const SEEN = `(() => {
   const on = field && document.getElementById(field.getAttribute("aria-activedescendant"));
   const box = list?.getBoundingClientRect(), row = on?.getBoundingClientRect();
   const read = (it) => it?.innerText.replace(/\\s+/g, " ").trim() ?? null;
+  // An option is read as its name and place. What it is about comes apart from that.
+  const readOption = (it) => it ? [...it.querySelectorAll("b, span")].map(read).join(" ") : null;
+  const abouts = [...list?.querySelectorAll("[role=option] small") ?? []];
+  const isBelow = (it) =>
+    it.getBoundingClientRect().top >= it.parentNode.querySelector("b").getBoundingClientRect().bottom - 1;
+  const styleOf = (it) => {
+    const { fontSize, fontWeight, color } = getComputedStyle(it), { left, right } = it.getBoundingClientRect();
+    return { size: parseFloat(fontSize), weight: Number(fontWeight), left, right,
+      color: color.match(/\\d+/g).map(Number) };
+  };
   return {
+    levels: abouts.map((it) => ["b", "small", "span"].map((tag) =>
+      styleOf(it.parentNode.querySelector(tag)))),
+    abouts: abouts.map((it) => it.textContent.trim()),
+    aboutsFit: abouts.every((it) => isBelow(it) && it.getClientRects().length === 1
+      && it.offsetHeight < 30 && it.getBoundingClientRect().right <= box.right),
     a: skill_a.value, b: skill_b.value, focus: document.activeElement.id, sent: window.sent ?? 0,
-    open: field?.id ?? null, on: read(on), said: read(list?.parentNode.querySelector("[role=status]")),
-    options: [...list?.querySelectorAll("[role=option]") ?? []].map(read),
-    chosen: read(list?.querySelector("[aria-selected=true]")),
+    open: field?.id ?? null, on: readOption(on), said: read(list?.parentNode.querySelector("[role=status]")),
+    options: [...list?.querySelectorAll("[role=option]") ?? []].map(readOption),
+    chosen: readOption(list?.querySelector("[aria-selected=true]")),
     inView: !on || (row.top >= box.top - 1 && row.bottom <= box.bottom + 1),
     listInView: !list || box.bottom <= innerHeight + 1,
-    bold: document.querySelectorAll("[role=option] i").length,
+    bold: document.querySelectorAll("[role=option] i, [role=option] small b").length,
     folds: [...document.querySelectorAll("[data-says]")].filter((it) => it.offsetParent)
       .map((it) => read(it.querySelector("summary span"))),
   };
@@ -28,9 +43,9 @@ const answers = {};
 for (const [name, steps] of Object.entries(JSON.parse(await readFile(file, "utf8")))) {
   answers[name] = await use(steps);
 }
-console.log(JSON.stringify(answers));
 browser.close();
-process.exit(0);
+// Leaving before the last of it is written would cut it off at 64 KB.
+process.stdout.write(JSON.stringify(answers), () => process.exit(0));
 
 async function use(steps) {
   const { targetId } = await browser.send("Target.createTarget", { url: `file://${page}` });

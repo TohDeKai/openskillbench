@@ -12,3 +12,5 @@
 - 180 places. 64 are left.
 
 **What has to work:** a visitor can mark the talks they want to see and get their own plan for the day.
+
+**How it should look:** Earthy and practical, like a good seed packet. Deep, strong colours, and text that can be read in bright sunlight. Drawings of roots, soil layers and tools fit well. No pale green gradient and no leaf as a logo.

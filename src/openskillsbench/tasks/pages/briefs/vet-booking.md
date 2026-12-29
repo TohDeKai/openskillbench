@@ -15,3 +15,5 @@
 - A visit is £48. A vaccination is £62 in all.
 
 **What has to work:** choosing a day shows its times, and says so when none are free. Mistakes are explained next to the field. After booking, a confirmation repeats the details.
+
+**How it should look:** Gentle and very clear. Fields and buttons are large enough for one thumb. The warning stands out at once, and everything else stays quiet. One small friendly touch is enough. No paw prints in the background.

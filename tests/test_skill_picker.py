@@ -22,6 +22,10 @@ NAMES = (
     "review-agent (Codex)",
     "security-review (ecc plugin)",
 )
+ABOUT = {
+    "careful (Claude Code)": 'Checks <b>twice</b> & "thinks". ' + "It takes its time. " * 5,
+    "review-agent (Codex)": "Reviews a change.",
+}
 USES = {
     "browse": [["click", FIELD], ["click", "review-agent"], ["click", FIELD]],
     "search": [["click", FIELD], ["type", "review"], ["type", " ecc"], ["press", "Enter"]],
@@ -51,10 +55,26 @@ USES = {
     ],
 }
 Seen = dict[str, list[dict[str, Any]]]
+HIGHLIGHTED_ROW = [0xD9, 0xEC, 0xE1]
+
+
+def contrast(one: list[int], other: list[int]) -> float:
+    """How well two colours can be told apart, as WCAG measures it: 1 is not at all, 21 is best."""
+
+    def light(color: list[int]) -> float:
+        parts = [c / 255 for c in color]
+        red, green, blue = (
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    dark, bright = sorted((light(one), light(other)))
+    return (bright + 0.05) / (dark + 0.05)
 
 
 def page(skills: tuple[str, ...]) -> str:
-    offer = form.make_offer([InstalledSkill(it, Path("/skills") / it) for it in skills], [DEEPSEEK])
+    known = [InstalledSkill(it, Path("/skills") / it, ABOUT.get(it, "")) for it in skills]
+    offer = form.make_offer(known, [DEEPSEEK])
     values = {**form.first_values(offer), "skill_b": ["careful (Claude Code)"]}
     return form_page(Frame("/", "abc"), offer, values, lambda model: "")
 
@@ -169,18 +189,43 @@ def test_the_name_of_a_skill_is_never_read_as_part_of_the_page(seen: Seen) -> No
 
 
 @pytest.mark.docker
+def test_a_description_is_one_small_line_below_the_name_if_there_is_one(seen: Seen) -> None:
+    opened = seen["browse"][0]
+    assert opened["abouts"] == [ABOUT["careful (Claude Code)"].strip(), "Reviews a change."]
+    assert opened["aboutsFit"]
+    assert opened["bold"] == 0
+    # The search is still for names and places, so that it finds what it seems to look for.
+    assert seen["search"][1]["abouts"] == ["Reviews a change."]
+    assert seen["folder"][1]["abouts"] == []
+
+
+@pytest.mark.docker
+def test_the_name_stands_out_then_the_description_then_the_place(seen: Seen) -> None:
+    levels = seen["browse"][0]["levels"]
+    assert len(levels) == 2
+    for name, about, place in levels:
+        assert name["size"] > about["size"] > place["size"]
+        assert name["weight"] > about["weight"] == place["weight"]
+        assert name["color"] == [0, 0, 0]
+        assert place["left"] >= name["right"]
+        for quiet in (about, place):
+            assert len(set(quiet["color"])) == 1, "a plain grey"
+            assert contrast(quiet["color"], HIGHLIGHTED_ROW) >= 4.5
+
+
+@pytest.mark.docker
 def test_a_folded_part_says_what_is_in_it_and_keeps_up_with_changes(seen: Seen) -> None:
     briefs, extra = seen["folds"][0]["folds"]
-    assert briefs.startswith("3 of 10. Aldergate Bread, ")
+    assert briefs.startswith("3 of 10. Halvorsen Pike, ")
     assert extra == "Repeats: 1. Thinking: Low. Each try: up to $0.50 and 15 minutes."
 
     briefs, extra = seen["folds"][-1]["folds"]
-    assert briefs.startswith("2 of 10. ") and "Aldergate Bread" not in briefs
+    assert briefs.startswith("2 of 10. ") and "Halvorsen Pike" not in briefs
     assert "up to $0.50 and" not in extra
 
 
 def test_the_fields_still_suggest_skills_without_the_script() -> None:
     shown = page(NAMES)
     assert shown.count('list="installed"') == 2
-    assert '<option value="review-agent (Codex)">' in shown
+    assert '<option value="review-agent (Codex)" data-about="Reviews a change.">' in shown
     assert "<i>slanted" not in shown

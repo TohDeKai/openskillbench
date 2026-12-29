@@ -65,6 +65,7 @@ On the results page, a lane holds the name, one large figure, the cost and the c
 - **Error** red is for the message at a field on a light ground. On green, the message is yellow.
 - **White** on a light ground is something you can choose or fill in.
 - A verdict always has its word as well as its colour.
+- **Black** (#000000) and a plain **grey** (#5C5C5C) are only for the rows of the dropdown, where the name has to stand out from two lines of detail.
 - Text has a contrast of at least 4.5 to 1.
 
 ## Typography
@@ -81,7 +82,7 @@ Content is at most 1,240px wide. Groups are separated by space and a thin line, 
 
 - **Buttons:** square, 48px high, 2px outline. One solid button for each view.
 - **Choice:** a white block that turns green when it is chosen. What belongs to it appears below, on a tint.
-- **Dropdown:** a white box that opens a list below it. You can type to search. Arrow keys, Enter, Escape and Tab all work.
+- **Dropdown:** a white box that opens a list below it. You can type to search. Arrow keys, Enter, Escape and Tab all work. A row has three levels. The name of the skill is bold, black and the largest, at 20px. Below it is one line of its description, in grey at 15px. On the right is where the skill comes from, in the same grey at 13px. A tick marks the skill you chose. The list can be wider than its field, so that the description says something.
 - **Form field:** label above, help below, and any error between the field and its help. The first field with an error gets focus.
 - **Alert:** a yellow strip above the green top, with the problem and what to do.
 - **Fold:** a heading with a short summary and an arrow.

@@ -10,3 +10,5 @@
 - A tip: the onions are ready later than you think. Brown is not enough.
 
 **What has to work:** changing the number of people from 1 to 12 changes the amounts, in numbers a cook can measure. Each step with a time has its own timer. Steps can be ticked off.
+
+**How it should look:** Big and sturdy, made for a kitchen. Text that can be read from a metre away, and buttons for wet fingers. Warm colours that come from the dish. Nothing decorative stands between the cook and the next step.

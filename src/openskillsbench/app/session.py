@@ -176,14 +176,10 @@ class Session:
             raise UserError("Rank the pages first. The results would give their makers away.")
         if self.is_running(past):
             raise UserError("This comparison still runs. Its results come when it is done.")
-        if past.run and _is_older(past.page, past.folder):
-            _write(past.run)
-        elif past.run and not has_new_look(past.page):
-            # The numbers on it are still right, so it can also stay as it is.
-            with suppress(UserError):
-                _write(past.run)
+        if past.run and past.standing is not Standing.CHANGED:
+            _bring_up_to_date(past.run, past.page)
         if not past.page.exists():
-            raise UserError(past.problem)
+            raise UserError(past.problem or "This comparison has no results to open.")
         return past.page, self._show(past.page.resolve().as_uri())
 
     def is_running(self, past: PastRun) -> bool:
@@ -211,6 +207,15 @@ def _skills(folders: tuple[Path, Path]) -> tuple[Skill, Skill]:
     if errors:
         raise FormError(errors)
     return skills[0], skills[1]
+
+
+def _bring_up_to_date(run: runs.Run, page: Path) -> None:
+    if _is_older(page, run.folder):
+        _write(run)
+    elif not has_new_look(page):
+        # The numbers on it are still right, so it can also stay as it is.
+        with suppress(UserError):
+            _write(run)
 
 
 def _write(run: runs.Run) -> None:

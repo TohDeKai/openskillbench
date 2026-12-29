@@ -9,7 +9,7 @@ from design_files import finish, small_set
 from test_app_library import add_skill
 from test_judging import Browser as RankingBrowser
 
-from openskillsbench.app import ranking, session
+from openskillsbench.app import library, ranking, session
 from openskillsbench.app.form import DEEPSEEK, model_id
 from openskillsbench.designs import live
 from openskillsbench.designs.choices import load_choices
@@ -334,7 +334,8 @@ def test_a_comparison_of_designs_hides_makers_and_single_costs_until_it_is_ranke
     task = small_set()
     run = finish(tmp_path, task)
     monkeypatch.setattr(live, "copy_fonts", lambda to: None)
-    monkeypatch.setattr(ranking, "load_task", lambda *_: task)
+    for module in (library, ranking):
+        monkeypatch.setattr(module, "load_task", lambda *_: task)
     shown: list[str] = []
     with opened(root, home, shown) as app:
         listed = app.get("runs")
@@ -364,7 +365,8 @@ def test_a_ranking_that_cannot_open_says_why(
     tmp_path: Path, root: Path, home: Path, box: FakeSandbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = finish(tmp_path, small_set())
-    monkeypatch.setattr(ranking, "load_task", lambda *_: small_set())
+    for module in (library, ranking):
+        monkeypatch.setattr(module, "load_task", lambda *_: small_set())
     box.docker_problem = "Docker is not running. Start it and try again."
     with opened(root, home) as app:
         page = app.get(f"runs/{run.id}/rank")
@@ -474,6 +476,31 @@ def test_runs_that_cannot_go_on_are_put_together_below_the_others(
     assert "2 runs that cannot go on" in old
     assert "1 January 2025, 00:00" in old
     assert ">mine<" in old
+
+
+def test_a_run_whose_briefs_have_changed_is_not_offered_to_go_on(
+    root: Path, home: Path, box: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with opened(root, home) as app:
+        box.go.clear()
+        start(app, **FREE)
+        assert box.started.wait(10)
+        app.post("stop")
+        app.wait_for("stopped")
+    (run,) = root.iterdir()
+    (run / "results.html").write_text("as it was")
+    monkeypatch.setattr(library, "is_changed", lambda run: True)
+    shown: list[str] = []
+
+    with opened(root, home, shown) as app:
+        listed = app.get("runs")
+        app.post(f"runs/{run.name}/open")
+
+    assert "0 of 3 done" in listed.words
+    assert "Its task has changed since, so it cannot go on." in listed.words
+    assert f"?from={run.name}" not in listed.text
+    assert (run / "results.html").read_text() == "as it was"
+    assert len(shown) == 1
 
 
 def test_a_folded_part_of_the_form_opens_when_something_in_it_is_wrong(

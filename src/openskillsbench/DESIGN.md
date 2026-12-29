@@ -94,6 +94,12 @@ No program can say which of two pages looks better, so a person decides. In [one
 
 **A hero is a page with a smaller job.** `heroes` uses the same rules, checks and rounds as `pages`. Only the first paragraph of the instructions and the briefs differ. We added it because whole pages cost more than we guessed. In the rounds, a hero fits into its window, so you see all of it at once. Nothing checks that the agent stops after the first screen. If it builds more, you see that in the picture, and it pays for it in the cost.
 
+**Every brief says how the page should look.** The first briefs left that open, so they tested only the taste of a skill. Now they also test if it can follow a direction. The direction describes a mood, colours and what to leave out, and is different for each business. General advice on good design is left out on purpose: that is the job of the skill, and every setup would get it for free. A skill with a strong style of its own may do worse here than with the first briefs.
+
+**No font is named.** A list of names in the instructions pushes every page towards the same few. The agent is only told that installed fonts are the ones that show, and that `fc-list` lists them. Without that, a page would ask for a web font, and quietly get another one. The list also holds a few plain fonts of the system, such as Liberation Sans. The live pages do not bring those, so there they can look slightly different from the picture.
+
+**A run keeps to the task it began with.** If its briefs or instructions change, more pages would not be comparable with the first ones. My runs then no longer offers to go on, or to rank them, and the results stay as they are. For the programming problems this is not checked, because the list would have to read a file of 134 MB each time. There, look at the number of tries on the cost page: it says how many are already done.
+
 **The browser is a second image.** Reviews and problems keep the image they had, so adding the browser changes nothing for them. The agent gets a `screenshot` command, because skills often ask the agent to look at its work.
 
 **The checks run as another user, in another container.** A page cannot edit them, and the agent cannot read them. They measure from a separate JavaScript world, so a page that overwrites built-in functions does not fool them. If the checker itself does not start, the command stops. It does not blame the page.
@@ -149,7 +155,7 @@ A real bug that nobody planted would count against the review that found it. So 
 - **The design task has been tried only in part.** Six pages were made on DeepSeek Flash. The limit of $0.25 stopped all six at $0.13 to $0.15, because the proxy sets aside the price of the longest possible answer before each call. The files are whole, but the agents had not said that they were done.
 - **Low thinking has not been compared with high thinking.** Nine heroes were made with low thinking on DeepSeek Flash, for $1.01. One of them reached the time limit of 15 minutes. We do not know what they would have cost, or how they would have looked, with more thinking.
 - **The app has been tried only with the stand-in model.** It uses the same steps as the command line, which has done real runs. A real provider and a real key have not been used through the app yet.
-- **One person's choices are not a general result.** They also depend on these ten briefs. Three pages from one brief are three rounds, but they are not fully independent.
+- **One person's choices are not a general result.** They also depend on these briefs. Three pages from one brief are three rounds, but they are not fully independent.
 - **Some design skills lose a part of themselves here.** `impeccable` normally downloads a helper program. The sandbox has no internet, so the skill has to use its own instructions for working without it.
 - **A skill that works by asking is undersold.** It gets no real answers here, so its result shows how it works alone. The reply has been tried only with the stand-in model.
 - **You may recognise a skill by its style.** After a few rounds, one skill's pages can look alike. The names stay hidden, but the habit does not.

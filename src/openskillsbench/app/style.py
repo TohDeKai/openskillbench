@@ -38,15 +38,19 @@ color:var(--ink)}
 background:var(--tint)}.drop>button:active{transform:none}
 .drop svg{width:20px;fill:none;stroke:currentColor;stroke-width:2.5}
 .drop:has([aria-expanded=true]) svg{transform:rotate(180deg)}
-.picks{position:absolute;z-index:3;inset:calc(100% + 6px) 0 auto;background:var(--panel);
+.picks{position:absolute;z-index:3;inset:calc(100% + 6px) auto auto 0;
+width:max(100%,min(580px,60vw));background:var(--panel);
 border:2px solid var(--ink);box-shadow:0 14px 28px -6px rgb(12 43 34/.28);scroll-margin:12px}
 .picks [role=listbox]{max-height:min(336px,42vh);overflow-y:auto;overscroll-behavior:contain;
 scrollbar-color:var(--muted) transparent}
-.picks [role=option]{position:relative;display:flex;flex-wrap:wrap;justify-content:space-between;
-gap:0 20px;padding:9px 46px 9px 14px;cursor:pointer}
-.picks b{font-weight:400}.picks span,.picks [role=status]{color:var(--muted)}
+.picks [role=option]{position:relative;display:grid;align-items:baseline;gap:3px 20px;
+grid-template-columns:minmax(0,1fr) fit-content(50%);padding:11px 46px 10px 14px;cursor:pointer}
+.picks b{justify-self:start;color:#000;font:700 20px/1.2 var(--head);letter-spacing:-.01em}
+.picks :is(span,small,[role=status]){color:#5C5C5C}
+.picks small{grid-column:1/-1;overflow:hidden;font-size:15px;line-height:1.4;white-space:nowrap;
+text-overflow:ellipsis}
+.picks span{font-size:13px;line-height:1.3;text-align:right}
 .picks [data-on]{background:var(--tint)}
-.picks [aria-selected=true] b{font-weight:700}
 .picks [aria-selected=true]::before{content:"";position:absolute;right:20px;top:13px;width:7px;
 height:13px;border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 .picks [role=status]{padding:8px 14px;border-top:1px solid var(--line);font-size:15px}
@@ -163,7 +167,10 @@ nav a{min-height:44px;padding:0 12px}.after{padding-block:28px 48px}
 .steps li{grid-template-columns:24px minmax(0,1fr) auto auto;gap:0 12px}
 .steps span:nth-child(3){grid-column:2/-1;grid-row:2}
 .meter+.actions>span{padding-block:0}.meter+.actions>span:empty{display:none}}
-@media (max-width:560px){.runs li,.old li{grid-template-columns:minmax(0,1fr)}
+@media (max-width:560px){.picks b{font-size:18px}
+.picks [role=option]{column-gap:12px;padding-right:38px}
+.picks [aria-selected=true]::before{right:16px}
+.runs li,.old li{grid-template-columns:minmax(0,1fr)}
 .runs li>:last-child{grid-area:auto;justify-items:stretch;margin-top:4px}
 .actions>*,.actions :is(form,button,.button,.field){width:100%}
 .stop label{font-size:15px}.stop .field{display:block}.stop button{align-self:end}}

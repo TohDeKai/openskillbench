@@ -140,7 +140,10 @@ better, and what it cost.</p>{_skills(fields, offer)}"""
 
 
 def _skills(fields: _Fields, offer: Offer) -> str:
-    options = "".join(f'<option value="{escape(skill.label)}">' for skill in offer.skills)
+    options = "".join(
+        f'<option value="{escape(skill.label)}" data-about="{escape(skill.about)}">'
+        for skill in offer.skills
+    )
     count = len(offer.skills)
     found = f"Type to search the {count} skills on this computer, or paste a folder."
     help_text = found if count else "Paste the folder that holds its SKILL.md."

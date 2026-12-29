@@ -1,4 +1,5 @@
 import json
+import re
 import secrets
 import subprocess
 import time
@@ -8,9 +9,9 @@ from pathlib import Path
 import pytest
 
 from openskillsbench import sandbox
-from openskillsbench.designs import looks
+from openskillsbench.designs import FONTS_LIST, RULES, looks
 from openskillsbench.designs.looks import look_at
-from openskillsbench.docker import pack
+from openskillsbench.docker import docker, pack
 from openskillsbench.model import Look, UserError
 
 GOOD = """<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">
@@ -134,3 +135,16 @@ def test_the_agent_can_look_at_its_page_quickly_and_offline(tmp_path: Path) -> N
     assert int(done.stdout.split()[-1]) > 1000
     # The page is ready within a second or two. Waiting out a time limit takes 15 for each.
     assert time.monotonic() - started < 15
+
+
+@pytest.mark.docker
+def test_the_agent_can_list_the_fonts_that_a_live_page_gets() -> None:
+    """The instructions name no font. They say how to see which ones there are."""
+    command = re.search(r"`(fc-list[^`]*)`", RULES)
+    assert command
+    options = ("run", "--rm", *sandbox.HARDENING, "--network", "none")
+
+    listed = docker(*options, sandbox.ensure_image(browser=True), *command[1].split(), goal="list")
+
+    families = {name.strip() for line in listed.splitlines() for name in line.split(",")}
+    assert set(re.findall(r'font-family:"([^"]+)"', FONTS_LIST.read_text())) <= families

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -11,7 +12,8 @@ from pathlib import Path
 from openskillsbench import runs
 from openskillsbench.designs.choices import load_choices
 from openskillsbench.model import UserError
-from openskillsbench.tasks import Kind, kind_of, known_tasks
+from openskillsbench.skills import description_of
+from openskillsbench.tasks import Kind, kind_of, known_tasks, load_task
 
 # Where agents keep the skills that people installed by hand, below the home folder.
 PLACES = (
@@ -21,12 +23,15 @@ PLACES = (
     (".codex/skills/.system", "Codex"),
 )
 PLUGINS = ".claude/plugins/installed_plugins.json"
+# More than fits on the line it is shown on, and less than the whole of a long one.
+MAX_ABOUT = 120
 
 
 @dataclass(frozen=True, slots=True)
 class InstalledSkill:
     label: str
     folder: Path
+    about: str = ""
 
 
 def installed_skills(home: Path) -> tuple[InstalledSkill, ...]:
@@ -35,7 +40,14 @@ def installed_skills(home: Path) -> tuple[InstalledSkill, ...]:
     for parent, place in (*((home / name, place) for name, place in PLACES), *_plugins(home)):
         for file in sorted(parent.glob("*/SKILL.md")):
             found.setdefault(f"{file.parent.name} ({place})", file.parent)
-    return tuple(InstalledSkill(label, found[label]) for label in sorted(found, key=str.lower))
+    return tuple(
+        InstalledSkill(label, found[label], _about(found[label]))
+        for label in sorted(found, key=str.lower)
+    )
+
+
+def _about(folder: Path) -> str:
+    return textwrap.shorten(description_of(folder), MAX_ABOUT, placeholder="…")
 
 
 def _plugins(home: Path) -> Iterator[tuple[Path, str]]:
@@ -54,6 +66,8 @@ def _plugins(home: Path) -> Iterator[tuple[Path, str]]:
 
 class Standing(StrEnum):
     UNFINISHED = "unfinished"
+    # Its task is not the same any more. More tries would not be comparable with the first ones.
+    CHANGED = "changed"
     TO_RANK = "to rank"
     FINISHED = "finished"
     # It is damaged, or another version made it. Its results page may still open.
@@ -97,13 +111,26 @@ def _past_run(folder: Path) -> PastRun:
 
 
 def _standing(run: runs.Run, done: int) -> Standing:
-    if done < len(run.plan):
-        return Standing.UNFINISHED
     task = run.settings.task
     has_designs = task in known_tasks() and kind_of(task) is Kind.DESIGNS
-    if has_designs and not load_choices(run).is_revealed:
-        return Standing.TO_RANK
-    return Standing.FINISHED
+    if done < len(run.plan):
+        standing = Standing.UNFINISHED
+    elif has_designs and not load_choices(run).is_revealed:
+        standing = Standing.TO_RANK
+    else:
+        return Standing.FINISHED
+    return Standing.CHANGED if is_changed(run) else standing
+
+
+def is_changed(run: runs.Run) -> bool:
+    """Whether the task was edited after this run began."""
+    task = run.settings.task
+    if task in known_tasks() and kind_of(task) is Kind.PROBLEMS:
+        return False  # To know, it would read 134 MB for every look at the list.
+    try:
+        return load_task(task, run.settings.problems).fingerprint != run.task_fingerprint
+    except UserError:
+        return True  # The task or one of its briefs is gone.
 
 
 def _answer(folder: Path) -> str:

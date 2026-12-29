@@ -205,6 +205,9 @@ def _what_next(frame: Frame, past: PastRun, busy: str) -> tuple[str, str]:
         return f"<strong>Running now</strong>, {done}", action
     if busy == "writing":
         return "<strong>Writing the results</strong>", ""
+    if past.standing is Standing.CHANGED:
+        results = _open(frame, past.id, must_rank=False) if past.page.exists() else ""
+        return f"{done}. Its task has changed since, so it cannot go on.", results
     if past.standing is Standing.UNFINISHED:
         place = f"{frame.home}?from={escape(past.id)}"
         results = _open(frame, past.id, must_rank=False, look="link") if past.page.exists() else ""

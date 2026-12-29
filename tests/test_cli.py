@@ -293,7 +293,7 @@ def design_settings(folder: Path, *briefs: str) -> None:
 def test_designs_are_not_made_without_something_to_rank_them_against(
     folder: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    design_settings(folder, "bakery")
+    design_settings(folder, "ferry")
     settings = str(folder / "settings.toml")
 
     assert main(["compare", settings, "--stand-in", "--yes", "--no-skill-only"]) == 1

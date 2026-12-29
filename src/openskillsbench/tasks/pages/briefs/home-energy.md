@@ -12,3 +12,5 @@
 - Right now the house is using 0.42 kW.
 
 **What has to work:** switching between kWh and pounds, and seeing the exact figure for a day. The totals for both weeks have to be right.
+
+**How it should look:** Quiet and exact, like a good measuring instrument. The numbers come first. There are few colours, and each one means something. No 3D charts, and no dials that are only there for decoration.

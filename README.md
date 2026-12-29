@@ -18,7 +18,7 @@ The app opens in your browser. Choose two skills, keep "Free stand-in", and pres
 
 ## Use the app
 
-1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, Codex and other agents on this computer. You can also paste a folder.
+1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, Codex and other agents on this computer, each with the start of its description. You can also paste a folder.
 2. **Task.** Choose one, and for a design task the briefs. [The tasks](#check-first-that-the-task-is-not-too-easy) are listed below.
 3. **Model.** DeepSeek is filled in. For another provider, choose "Another model" and copy its address and prices from its documents. It must offer Anthropic's Messages API.
 4. **Limits.** Nothing starts yet. The next page shows a guess of the cost, and you press "Start" there.
@@ -77,8 +77,8 @@ There are five tasks. Name one under `task` in your settings:
 | `refunds` | 6 bugs | Ready, but too easy for DeepSeek Flash: it found 5.8 of 6 on average in five reviews |
 | `pauses` | 18 bugs | Too easy as well: 17.4 of 18 on average in five reviews. It works only with `--no-skill-only`, because a comparison needs six bugs |
 | `hard-problems` | 73 programming problems | Not measured yet. You choose the ones your model fails, as described below |
-| `heroes` | 10 briefs for one screen each | Nine made on DeepSeek Flash with low thinking, for about $0.11 each. You are the judge, as described below |
-| `pages` | 10 briefs for whole web pages and components | Six pages made on DeepSeek Flash, for about $0.14 each. A limit cut all of them short |
+| `heroes` | 10 briefs for one screen each | Nine made on DeepSeek Flash from the earlier briefs, with low thinking, for about $0.11 each. You are the judge, as described below |
+| `pages` | 10 briefs for whole web pages and components | Six pages made on DeepSeek Flash from the earlier briefs, for about $0.14 each. A limit cut all of them short |
 
 ## Compare skills on hard programming problems
 
@@ -111,10 +111,12 @@ The agent designs one page for each brief. You then rank the pages without knowi
 - **`heroes`** asks for the first screen only: a name, a few facts, a button and whatever the agent makes of them. Start here. It is the cheaper one, but not by much so far.
 - **`pages`** asks for six whole landing pages and four components, such as a price table. It also shows how a skill handles a long page or a working form.
 
+The briefs are for very different businesses: a real estate firm, a todo app, a passport office, a shop for running shoes, a clinic and more. Each one says who the page is for, what it has to say and how it should look. The style is described in words, such as "plain, official and easy to trust". No font is named, so that choice is up to the agent.
+
 1. In your settings, set `task = "heroes"` and name two design skills. For a cheap first look, set `runs = 1` and add this line above `[model]`:
 
 	```toml
-	briefs = ["bakery", "tide-clock", "rota"]
+	briefs = ["real-estate", "todo-app", "passport-office"]
 	```
 
 	That makes 9 pages. Leave the line out and set `runs = 3` for all 90.
@@ -136,7 +138,7 @@ The agent designs one page for each brief. You then rank the pages without knowi
 
 **What the result means.** It is your taste, on these briefs, with this model. Someone else may choose differently. A computer also checks each page for sideways scrolling on a phone, text that is hard to read and scripts that fail. Those checks are listed on their own and do not change the answer.
 
-**What the agent has to work with.** It has no internet, so there are no photos from outside, no web fonts and no React. It writes HTML, CSS and JavaScript in one file, and can use the nine font families in the sandbox. A model that cannot read images still makes a page, but it cannot look at it.
+**What the agent has to work with.** It has no internet, so there are no photos from outside, no web fonts and no React. It writes HTML, CSS and JavaScript in one file. It can use the fonts in the sandbox, and is told how to list them. A model that cannot read images still makes a page, but it cannot look at it.
 
 ## Spend less
 

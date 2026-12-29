@@ -11,3 +11,5 @@
 - The boat does not sail in a wind above force 6. Passengers are told by text message by 7 in the morning, and get their money back.
 
 **What has to work:** a visitor can switch between the two islands and see the sailings and the facts for that island.
+
+**How it should look:** Clear, sturdy and a little weathered, like the sign at a harbour. Sea colours and one signal colour. The sailing times are the most important thing on the page. It should not look like a holiday brochure.

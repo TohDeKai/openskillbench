@@ -12,3 +12,5 @@
 - If the first evening is not for you, you get your money back.
 
 **What has to work:** a visitor can filter the classes by experience, and a full class offers a waiting list instead of a place.
+
+**How it should look:** Relaxed and tactile, made by people who work with their hands. One glaze colour against the plain tones of clay. Uneven, round shapes are welcome. It should not look like a luxury brand.

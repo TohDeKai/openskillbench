@@ -2,12 +2,20 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 from design_files import finish, small_set
 from test_runs import Reviewer, carry_out, make_order, make_work, start
 
 from openskillsbench import runs
-from openskillsbench.app.library import Standing, installed_skills, past_runs
+from openskillsbench.app import library
+from openskillsbench.app.library import MAX_ABOUT, Standing, installed_skills, past_runs
 from openskillsbench.designs.choices import Choices, save_choices
+
+
+@pytest.fixture(autouse=True)
+def same_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The made-up runs here have made-up tasks, which count as unchanged."""
+    monkeypatch.setattr(library, "is_changed", lambda run: False)
 
 
 def add_skill(folder: Path) -> Path:
@@ -34,6 +42,32 @@ def test_skills_are_found_where_agents_and_their_plugins_keep_them(tmp_path: Pat
 
     assert found == expected
     assert old not in found.values()
+
+
+def test_a_skill_comes_with_the_start_of_its_description(tmp_path: Path) -> None:
+    skills = tmp_path / ".claude/skills"
+    for name, front in {
+        "folded": "description: >-\n  Checks a page\n  for faults.",
+        "long": f"description: {'word ' * 100}",
+        "none": "name: none",
+        "number": "description: 7",
+        "strange": "description: [",
+    }.items():
+        (add_skill(skills / name) / "SKILL.md").write_text(f"---\n{front}\n---\n")
+    (add_skill(skills / "binary") / "SKILL.md").write_bytes(b"\xff")
+
+    about = {skill.folder.name: skill.about for skill in installed_skills(tmp_path)}
+
+    long = about.pop("long")
+    assert long.endswith("word…") and len(long) <= MAX_ABOUT
+    # A skill without one is still offered. Choosing it says what is wrong with it.
+    assert about == {
+        "folded": "Checks a page for faults.",
+        "none": "",
+        "number": "",
+        "strange": "",
+        "binary": "",
+    }
 
 
 def test_a_computer_without_skills_or_with_a_strange_plugin_list_gives_no_skills(
@@ -74,6 +108,24 @@ def test_past_runs_say_what_can_be_done_with_each_newest_first(tmp_path: Path) -
     assert by_id[ranked.id].standing is Standing.FINISHED
     assert by_id[broken.name].standing is Standing.UNREADABLE
     assert "damaged" in by_id[broken.name].problem
+
+
+def test_a_run_whose_task_has_changed_can_get_nothing_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(library, "is_changed", lambda run: True)
+    unfinished = start(tmp_path, make_order(tmp_path))
+    finished = start(tmp_path, make_order(tmp_path, 1))
+    carry_out(finished, Reviewer())
+    to_rank = finish(tmp_path, small_set())
+
+    standing = {it.id: it.standing for it in past_runs(tmp_path / "runs")}
+
+    assert standing == {
+        unfinished.id: Standing.CHANGED,
+        to_rank.id: Standing.CHANGED,
+        finished.id: Standing.FINISHED,
+    }
 
 
 def test_an_answer_is_not_told_before_the_pages_are_ranked(tmp_path: Path) -> None:
