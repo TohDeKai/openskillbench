@@ -1,23 +1,48 @@
 # openskillsbench
 
-Compare two AI agent skills on the same task, against using no skill. The task is either reviewing code with planted bugs or solving hard programming problems. You see how well each skill does and what each try costs. Everything runs on your own computer, with an API key from the provider you choose.
+Compare two AI agent skills on the same task, against using no skill. The task is reviewing code with planted bugs, solving hard programming problems, or designing small web pages. You see how well each skill does and what each try costs. Everything runs on your own computer, with an API key from the provider you choose.
 
-One command does the whole comparison today. The app in the [mockup](mockup/project/) comes later. So far it has done 13 paid reviews, on DeepSeek. They showed that both review tasks are too easy for that model. Without a skill, it finds 5.8 of the 6 bugs in `refunds` and 17.4 of the 18 in `pauses`. The programming problems have been tried only with the free stand-in model.
+You can use it in your browser or from the command line. Both do the same, and share the same saved runs.
+
+On DeepSeek Flash, both review tasks are too easy. Without a skill, it finds 5.8 of the 6 bugs in `refunds` and 17.4 of the 18 in `pauses`. The design task has been run with real skills. The programming problems have been tried only with the free stand-in model.
 
 ## Try it for free
 
 You need [Docker](https://docs.docker.com/desktop/) 28 or newer, running, and [uv](https://docs.astral.sh/uv/). It has been tested only on a Mac.
 
 ```bash
+uv run openskillsbench app
+```
+
+The app opens in your browser. Choose two skills, keep "Free stand-in", and press "See the cost". The stand-in is a made-up model. It needs no key and spends nothing, and every page says that its numbers are made up. The first comparison takes a few minutes to build the sandbox.
+
+## Use the app
+
+1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, Codex and other agents on this computer. You can also paste a folder.
+2. **Task.** Choose one, and for a design task the briefs. [The tasks](#check-first-that-the-task-is-not-too-easy) are listed below.
+3. **Model.** DeepSeek is filled in. For another provider, choose "Another model" and copy its address and prices from its documents. It must offer Anthropic's Messages API.
+4. **Limits.** Nothing starts yet. The next page shows a guess of the cost, and you press "Start" there.
+
+While it runs, you can close the page, but not the terminal window. Closing that stops the comparison. "Stop" ends it, and "Go on" does the rest. If a limit is reached, the page asks for a higher one. "My runs" lists every comparison, opens its results, and starts the ranking of designs.
+
+**Your API key** is sent only to the address of its model. The app never saves it, and forgets it when you close the app. If the variable `DEEPSEEK_API_KEY` is set in the terminal, the app uses that one.
+
+**Start it from the Terminal app** for a long comparison. A terminal inside another program closes when that program restarts, and the comparison stops with it. What is finished is saved.
+
+The results open as a file, in a tab of their own. The app answers only this computer, and only at the address it prints. That address changes each time.
+
+## Use the command line
+
+The same comparison can be started from a settings file. This also works for free, with `--stand-in`:
+
+```bash
 uv run openskillsbench compare examples/deepseek.toml --stand-in
 ```
 
-The stand-in is a made-up model. It needs no key and spends nothing. The first run takes a few minutes to build the sandbox. The 15 reviews then take about 30 seconds, and a results page opens in your browser. The page says that its numbers are made up.
-
-## Compare your own skills
+To compare your own skills:
 
 1. Copy `examples/deepseek.toml` and open the copy.
-2. Under `skills`, put the paths of two skill folders. For a review task, both must be code review skills that can review uncommitted changes. For the programming problems, choose skills that help with writing code. A skill that needs GitHub or a pull request cannot do its work in the sandbox.
+2. Under `skills`, put the paths of two skill folders. For a review task, both must be code review skills that can review uncommitted changes. For the programming problems, choose skills that help with writing code. For the web pages, choose design skills. A skill that needs GitHub or a pull request cannot do its work in the sandbox.
 3. Check the provider's address, the model name, the prices and the limits.
 4. Put your API key in the environment variable that the file names. This command keeps the key out of your shell history:
 
@@ -37,7 +62,7 @@ Each skill is started by its name, as if you had typed `/skill-name` in Claude C
 
 ## Check first that the task is not too easy
 
-If the model finds nearly every bug without a skill, no skill can do better, and the comparison tells you nothing. Do only the reviews without a skill first:
+If the model finds nearly every bug without a skill, no skill can do better, and the comparison tells you nothing. Do only the reviews without a skill first. In the app, tick "Only without a skill" under the task. On the command line:
 
 ```bash
 uv run openskillsbench compare my-settings.toml --no-skill-only
@@ -45,13 +70,15 @@ uv run openskillsbench compare my-settings.toml --no-skill-only
 
 An average of 2 to 4 of the 6 bugs leaves room to see a difference. If you get that, run the same command without `--no-skill-only`. It keeps these reviews and does the rest.
 
-There are three tasks. Name one under `task` in your settings:
+There are five tasks. Name one under `task` in your settings:
 
 | Task | What it holds | State |
 | --- | --- | --- |
 | `refunds` | 6 bugs | Ready, but too easy for DeepSeek Flash: it found 5.8 of 6 on average in five reviews |
 | `pauses` | 18 bugs | Too easy as well: 17.4 of 18 on average in five reviews. It works only with `--no-skill-only`, because a comparison needs six bugs |
 | `hard-problems` | 73 programming problems | Not measured yet. You choose the ones your model fails, as described below |
+| `heroes` | 10 briefs for one screen each | Nine made on DeepSeek Flash with low thinking, for about $0.11 each. You are the judge, as described below |
+| `pages` | 10 briefs for whole web pages and components | Six pages made on DeepSeek Flash, for about $0.14 each. A limit cut all of them short |
 
 ## Compare skills on hard programming problems
 
@@ -77,17 +104,69 @@ The problems are tried in a mixed order. If the spending limit stops the first r
 
 **How many problems to use.** We simulated 20 problems with 3 runs, which is 180 tries. A skill that raises the share solved from 40% to 70% was noticed about 8 times in 10. From 40% to 60%, it was about 4 times in 10. With 40 problems, that second number is 8 in 10.
 
+## Compare design skills
+
+The agent designs one page for each brief. You then rank the pages without knowing who made them. There are two tasks for this:
+
+- **`heroes`** asks for the first screen only: a name, a few facts, a button and whatever the agent makes of them. Start here. It is the cheaper one, but not by much so far.
+- **`pages`** asks for six whole landing pages and four components, such as a price table. It also shows how a skill handles a long page or a working form.
+
+1. In your settings, set `task = "heroes"` and name two design skills. For a cheap first look, set `runs = 1` and add this line above `[model]`:
+
+	```toml
+	briefs = ["bakery", "tide-clock", "rota"]
+	```
+
+	That makes 9 pages. Leave the line out and set `runs = 3` for all 90.
+
+2. Start it with `uv run openskillsbench compare my-settings.toml`. The first time, this adds a browser to the sandbox, which takes about 1 GB more disk space. The agent uses it to look at its own page.
+3. When all pages are made, the command prints the next one:
+
+	```bash
+	uv run openskillsbench judge runs/<folder>
+	```
+
+	It opens a page on your computer. Each round shows three pages for one brief, in random order and without names. Give each a place. Two pages can share one. You can stop at any time and go on later.
+
+4. After the last round, choose "Show who made what". Your choices are then final, and the results page shows the makers, the costs and all the pages.
+
+	Under each picture is the link "Open the live page". It opens the real page, which you can click through and try at phone width. It cannot reach the internet. To add these links to a run that you ranked earlier, type `uv run openskillsbench report runs/<folder>`.
+
+**How many rounds to judge.** Fewer than 7 can never give a clear answer. If you prefer one skill in 80% of the rounds, 30 rounds show it 87% of the time, and 15 rounds only 40%.
+
+**What the result means.** It is your taste, on these briefs, with this model. Someone else may choose differently. A computer also checks each page for sideways scrolling on a phone, text that is hard to read and scripts that fail. Those checks are listed on their own and do not change the answer.
+
+**What the agent has to work with.** It has no internet, so there are no photos from outside, no web fonts and no React. It writes HTML, CSS and JavaScript in one file, and can use the nine font families in the sandbox. A model that cannot read images still makes a page, but it cannot look at it.
+
+## Spend less
+
+**Let the model think less.** On the first real design run, about 60% of the money went on thinking, most of it before the first line was written. Add this line under `[model]`:
+
+```toml
+thinking = "low"
+```
+
+The levels are `low`, `medium`, `high`, `xhigh` and `max`. Without the line, Claude Code decides, and it asked DeepSeek for `high`. DeepSeek knows only three: it treats `medium` and `xhigh` as `high`. Every setup gets the same level, even if a skill asks for another. A result with low thinking says little about how the skills do with high thinking, so do not mix the two. If you change the line, a new comparison starts.
+
+**Run it outside DeepSeek's busy hours.** From 9:00 to 12:00 and from 14:00 to 18:00 on weekdays, Beijing time, DeepSeek charges twice as much. The example settings hold the higher prices, so at other times you pay about half of what the tool shows.
+
 ## Stop and go on
 
-Press Ctrl-C to stop. To go on, run the same command again from the same folder. What is finished is not repeated. You can change the limits and prices between the two runs. If you change the skills, the model or the number of runs, a new comparison starts.
+In the app, press "Stop", and "Go on" when you want the rest. On the command line, press Ctrl-C to stop. To go on, run the same command again from the same folder. What is finished is not repeated. You can change the limits and prices between the two runs. If you change the skills, the model or the number of runs, a new comparison starts.
+
+## When a skill asks you something
+
+Nobody is there to answer while the agent works. Every setup is told so at the start, in the same words. Some skills tell the agent to ask anyway and wait. If it stops before its answer is saved, it is told once more that nobody can answer, and to finish. What follows counts in its cost, its time and its limits.
+
+The results page shows how often each setup had to be told, in the row "had to be told to go on". A skill that works by asking you things may do better in real work than it does here.
 
 ## Read the results
 
 Each comparison has its own folder in `runs/`, with `results.html`, `results.json` and every transcript. Git ignores `runs/`.
 
-- **Effectiveness** is the average number of planted bugs found, out of six. For a task that is being measured, it is out of all its bugs. For programming problems, it is the number solved, out of all tries.
+- **Effectiveness** is the average number of planted bugs found, out of six. For a task that is being measured, it is out of all its bugs. For programming problems, it is the number solved, out of all tries. For web pages, it is the number of rounds in which you put a setup first.
 - **A gap between bugs counts from 1.5.** The page calls anything smaller "too close to call".
-- **A gap between solved problems counts** if chance alone would give one as big less than 1 time in 60.
+- **A gap between solved problems, or between your choices, counts** if chance alone would give one as big less than 1 time in 60.
 - **One task and one model** cannot show that a skill is better in general.
 
 To score a saved comparison again for free, run `uv run openskillsbench report runs/<folder>`. This works only while the task and its instructions are the same. After a change to those, the old results page stays as it was.
@@ -97,7 +176,7 @@ To score a saved comparison again for free, run `uv run openskillsbench report r
 | Path | What it is |
 | --- | --- |
 | [src/openskillsbench/](src/openskillsbench/README.md) | The code, with a guide to each file |
-| [docs/roadmap.md](docs/roadmap.md) | Phases and tasks, from this command to public results |
+| [docs/roadmap.md](docs/roadmap.md) | Phases and tasks, from the first comparison to public results |
 | [docs/prd-v0.2.md](docs/prd-v0.2.md) | Product requirements, draft v0.2 (working title: SkillBench) |
 | [PRODUCT.md](PRODUCT.md) | Who the app is for and what must stay true |
 | [DESIGN.md](DESIGN.md) | Colours, type and rules for how the app looks |

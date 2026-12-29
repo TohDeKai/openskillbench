@@ -9,12 +9,16 @@ import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from openskillsbench import alone, designs
+from openskillsbench.designs.made_up import made_up_page
 from openskillsbench.model import (
     AnyTask,
+    Brief,
+    BriefSet,
     Model,
     Place,
     Planted,
@@ -22,6 +26,7 @@ from openskillsbench.model import (
     Problem,
     ProblemSet,
     Task,
+    Thinking,
     Usage,
 )
 from openskillsbench.problems import prompt_for
@@ -34,6 +39,9 @@ LOWEST_SKILL_RATE = 0.5
 SKILL_RATE_SPREAD = 0.4
 LOOK_ALIKE_RATE = 0.25
 INVENTED_RATE = 0.2
+# Some skills tell the agent to ask something first. Then the stand-in does so this often.
+ASK_RATE = 0.2
+QUESTION = "Before I start: who is this for, and what matters most to them?"
 BYTES_PER_TOKEN = 4
 
 
@@ -45,6 +53,7 @@ class _Review:
     steps: _Steps
     output_tokens: tuple[int, ...]
     ending: str
+    asks_first: bool
 
 
 @dataclass
@@ -64,12 +73,24 @@ class _Provider:
                 loaded = LOADED_SKILL.search(text)
                 skill = loaded[1] if loaded else ""
                 part = _part(self.task, text)
-                name = f"{skill}/{part.id}" if isinstance(part, Problem) else skill
+                name = skill if isinstance(part, Task) else f"{skill}/{part.id}"
                 run = self._started.get(name, 0)
                 self._started[name] = run + 1
                 chance = random.Random(f"{self.seed}/{name}/{run}")  # noqa: S311
                 self._reviews[conversation] = _plan(part, skill, chance)
             return self._reviews[conversation]
+
+
+def made_up_model(prices: Prices, thinking: Thinking | None = None) -> Model:
+    """How the stand-in is saved in a run. Its real address is another one each time."""
+    return Model(
+        address="stand-in",
+        name="stand-in",
+        key_variable="OPENSKILLSBENCH_STAND_IN_KEY",
+        key_header="x-api-key",
+        prices=prices,
+        thinking=thinking,
+    )
 
 
 @contextmanager
@@ -80,24 +101,18 @@ def stand_in(task: AnyTask, prices: Prices, seed: int = 0) -> Iterator[tuple[Mod
     with _Server(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            yield (
-                Model(
-                    address=f"http://host.docker.internal:{server.server_address[1]}",
-                    name="stand-in",
-                    key_variable="OPENSKILLSBENCH_STAND_IN_KEY",
-                    key_header="x-api-key",
-                    prices=prices,
-                ),
-                key,
-            )
+            address = f"http://host.docker.internal:{server.server_address[1]}"
+            yield replace(made_up_model(prices), address=address), key
         finally:
             server.shutdown()
 
 
-def _part(task: AnyTask, text: str) -> Task | Problem:
+def _part(task: AnyTask, text: str) -> Task | Problem | Brief:
     """The part of the task that this conversation is about."""
     if isinstance(task, ProblemSet):
         return next(problem for problem in task.problems if prompt_for(problem) in text)
+    if isinstance(task, BriefSet):
+        return next(brief for brief in task.briefs if designs.prompt_for(brief) in text)
     return task
 
 
@@ -112,15 +127,17 @@ def _texts(content: Any) -> Iterator[str]:
         yield from _texts(content.get("content"))
 
 
-def _plan(part: Task | Problem, skill: str, chance: random.Random) -> _Review:
+def _plan(part: Task | Problem | Brief, skill: str, chance: random.Random) -> _Review:
     rate = _find_rate(skill) if skill else FIND_RATE_WITHOUT_SKILL
     if isinstance(part, Problem):
         steps, ending = _solve(part, chance.random() < rate), "The program is in solution.py."
+    elif isinstance(part, Brief):
+        steps, ending = _design(part, chance), "The page is in index.html."
     else:
         steps, ending = _look_for_bugs(part, rate, chance), "The review is in findings.json."
     effort = 1.6 if skill else 1.0
     tokens = tuple(int(chance.randint(300, 1500) * effort) for _ in range(len(steps) + 1))
-    return _Review(steps, tokens, ending)
+    return _Review(steps, tokens, ending, bool(skill) and chance.random() < ASK_RATE)
 
 
 def _look_for_bugs(task: Task, rate: float, chance: random.Random) -> _Steps:
@@ -136,6 +153,17 @@ def _solve(problem: Problem, solves: bool) -> _Steps:
     # Claude Code lets a file be written over only after it was read.
     starter = (("Read", {"file_path": "/work/solution.py"}),) if problem.function else ()
     return (("Read", {"file_path": "/work/problem.md"}), *starter, ("Write", program))
+
+
+def _design(brief: Brief, chance: random.Random) -> _Steps:
+    page = {"file_path": "/work/index.html", "content": made_up_page(brief, chance)}
+    look = {"command": "screenshot index.html laptop.png", "description": "Look at the page"}
+    return (
+        ("Read", {"file_path": "/work/brief.md"}),
+        ("Write", page),
+        ("Bash", look),
+        ("Read", {"file_path": "/work/laptop.png"}),
+    )
 
 
 def _find_rate(skill: str) -> float:
@@ -188,7 +216,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         review = self.provider.review(request)
         done = _count_results(request)
-        block = _block(review, done)
+        waits = review.asks_first and not _was_told(request)
+        block = {"type": "text", "text": QUESTION} if waits else _block(review, done)
         usage = _usage(len(body), done, review)
         if request.get("stream"):
             self._stream(request["model"], block, usage)
@@ -209,6 +238,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+def _was_told(request: dict[str, Any]) -> bool:
+    return any(alone.reply("").partition("`")[0] in text for text in _texts(request["messages"]))
 
 
 def _count_results(request: dict[str, Any]) -> int:

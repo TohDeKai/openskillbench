@@ -37,6 +37,21 @@ A review with a skill starts with `/skill-name`, followed by the task. In the fi
 
 Starting by name leaves no trace in Claude Code's transcript. So the proxy looks for the skill's text in what the model is sent, and the results page counts the reviews where it was there. A skill that says users cannot start it (`user-invocable: false`) is refused before anything runs.
 
+## Nobody answers questions
+
+Some skills tell the agent to ask the user and wait. Claude Code takes away its question tool when it runs without a person, so the agent can only write its question and stop. Without help, that try would have no answer at all, and the page would not say why.
+
+So every task ends with the same sentence: nobody can answer. That may not be enough. `impeccable`, for example, tells the agent not to rely on being told that nobody is there. If the agent stops and its answer file is as it was at the start, it gets one reply that tells it to decide for itself and finish.
+
+- **The reply is the same for every setup**, and it does not depend on what the agent asked. A better answer would help the skills that ask, and we would be measuring our answers too.
+- **It is sent once.** An agent that stops again has used its try.
+- **It goes into the same conversation, in the same container.** So the limits of time and money cover both parts, and the skill is still loaded.
+- **It is not sent if the model was never asked.** That happens when a skill cannot be started. A reply would then start the model without the skill, and the result would be a no-skill result under the skill's name.
+
+The results page counts the reply, not the question, because an agent can also stop early for another reason. The words are part of what makes two runs the same, so a run that was started under other words is not continued. It can still be scored again.
+
+A second model could play the user and give real answers. We left that out for now. It would cost more, and its answers would add chance to every result.
+
 ## Bugs can be switched on and off
 
 A task is useful only if the model misses some of its bugs without a skill. We guessed wrong about that twice. In the first paid test, the model found all six bugs of the `refunds` task. After they were replaced with bugs that need a second file, it still found 5.8 of 6. The project was small enough to read whole, and its comments spelled out every rule.
@@ -71,6 +86,56 @@ Each try is one problem in its own sealed session. So one hard problem cannot us
 
 **Choosing the problems your model failed does not favour a skill.** The comparison tries them all again without a skill. The first round is not counted.
 
+## Designs, judged blind by you
+
+No program can say which of two pages looks better, so a person decides. In [one study](https://arxiv.org/abs/2511.20513), 20 designers judged the same designs and often disagreed. So the result is presented as your taste and nothing more. We did not add an AI judge, because it would add a second opinion that we cannot check.
+
+**Nothing gives the maker away before the end.** While pages are being made, the terminal shows no setup and no cost for each page. The results page waits as well. The rounds and the three positions are shuffled, and the shuffle depends only on the run, so stopping does not move anything. After the reveal, choices can no longer change. The saved files do name the setups, so do not read those first.
+
+**A hero is a page with a smaller job.** `heroes` uses the same rules, checks and rounds as `pages`. Only the first paragraph of the instructions and the briefs differ. We added it because whole pages cost more than we guessed. In the rounds, a hero fits into its window, so you see all of it at once. Nothing checks that the agent stops after the first screen. If it builds more, you see that in the picture, and it pays for it in the cost.
+
+**The browser is a second image.** Reviews and problems keep the image they had, so adding the browser changes nothing for them. The agent gets a `screenshot` command, because skills often ask the agent to look at its work.
+
+**The checks run as another user, in another container.** A page cannot edit them, and the agent cannot read them. They measure from a separate JavaScript world, so a page that overwrites built-in functions does not fool them. If the checker itself does not start, the command stops. It does not blame the page.
+
+**A page is not trusted either.** It was written by a model that followed a stranger's skill. In the rounds it is a picture. "Try it live" opens the real page in a frame, under strict rules: no network, no new windows, and no form can be sent. The choices are on `127.0.0.1` and the live page on `localhost`. To a browser these are two sites, so the page cannot read or make a choice. We tried this in Chromium with a hostile page. It tried to read the outer page, make a choice, move the tab, open a window and reach the internet, and all of it was blocked.
+
+**The results page links to live pages, but only after the reveal.** Their file names and titles give the maker away, so they are not written before that. They are saved files in `live/` in the run folder, and need no running program. Each one is two files: a copy of the design with the rules added at its start, and a page around it. The first keeps the design from loading or sending anything. The second keeps it from going to another address, which its own rules cannot do. The original in `reviews/` is never changed. A test opens a hostile page this way in Chromium, and also without the protection, to show that the attack works there. We tried the same page once in Safari's engine, and it did not get out. We have not tried Firefox.
+
+**The live pages bring their fonts.** They are copied from the sandbox once for each run, about 13 MB. If Docker does not answer, the results page is still made. It says that the fonts are missing and how to add them.
+
+**A gap counts only if chance is an unlikely reason.** For each pair of setups, we count the rounds in which one was ranked above the other. Ties are left out. If both were equally good, each round would be a coin toss. The chance of a gap at least as big must be under 1 in 60, as with the programming problems. Seven rounds that all go one way are the fewest that can pass.
+
+**Pictures are counted as pictures.** A screenshot reaches the model as a long text. The proxy first counted that text as tokens, and a few screenshots would have used up the spending limit. It now sets aside 5,000 tokens for each picture. DeepSeek says that it uses at most 1,024.
+
+## How much the model thinks
+
+On the first real design run, seven tries cost $0.91. Output was 84% of that, and by the length of the text, about 70% of the output was thinking. A smaller brief alone does not change this much: the two components reached a first version for about $0.09, and the bakery landing page for about $0.13.
+
+So the settings have `thinking`. It is passed to Claude Code as `CLAUDE_CODE_EFFORT_LEVEL`, and arrives at the provider as `output_config.effort`. We checked that with a model name that Claude Code does not know. The simpler `--effort` flag is not enough: a skill can name a level of its own, and that one then wins. We tried it, and a skill that asked for `max` got `max` while the settings said `low`. With the variable, every setup thinks at the same level.
+
+The level is part of what makes two runs the same. If it is not set, it is left out of that comparison, so runs from before this setting can still go on.
+
+## The app is a second way in, not a second runner
+
+`compare.py` holds the steps: make the order, find an unfinished run, connect, carry out. The command line prints each step, and the app shows it on a page. So both make the same runs, and one can go on with what the other started.
+
+The app adds no package. It is Python's own web server, plain HTML and three short scripts. One asks for the progress. One makes the skill fields into dropdowns that you can search. One says in the heading of a folded part of the form what is in it. Components such as those of shadcn need React and a build step, which is a lot for one field. Without the scripts, everything but the counting still works, and the skill fields use the browser's own suggestions.
+
+**Other web pages must not be able to use it.** Any page in your browser can send requests to this computer. So the server listens only on this computer, its address holds a random part, and a form counts only if the browser says that it comes from the app. The app's pages run only their own script and cannot be put inside another page.
+
+**The key stays in memory.** It is kept by the address of its model, so a key typed for one provider is never sent to another. It is in no page, address, log or file. The form shows an empty field each time.
+
+**One comparison at a time.** Two at once would share the provider's rate limit, and their times could not be compared. A run is also locked, so the app and the command line cannot work on the same one.
+
+**Stopping is clean.** This holds for the button, Ctrl-C and a closed terminal window. The app removes the container of the try that was running, and that try starts again later. Its cost so far stays in the total.
+
+**Results open as files.** The live pages in them come from a model and a stranger's skill. As files they are never served from the address of the app.
+
+**Every page brings its typefaces.** The two are built into the page, about 160 KB. So a results file looks the same on another computer, and nothing is asked from the internet.
+
+**Saved results get the newest look.** Each results page has a mark with the version of its look. If the app opens a page without that mark, it makes the page again from the saved run. If that cannot be done, for example because the task has changed, the page stays as it is.
+
 ## Every bug is proved, and there must be no others
 
 `tests/test_task_refunds.py` and `tests/test_task_pauses.py` use each project and check that a bug shows when it is planted, and only then. They do this in four mixes: with all bugs, with all but this one, with only this one, and with none. So any six can be kept.
@@ -81,6 +146,13 @@ A real bug that nobody planted would count against the review that found it. So 
 
 - **Neither task can show that a skill helps DeepSeek Flash.** Without a skill it already finds about 97% of the bugs, so there is almost nothing left to add. The tasks can still show what a skill costs, and whether it makes reviews worse.
 - **We do not know yet how hard the programming problems are for DeepSeek Flash.** No paid run has been done on them.
+- **The design task has been tried only in part.** Six pages were made on DeepSeek Flash. The limit of $0.25 stopped all six at $0.13 to $0.15, because the proxy sets aside the price of the longest possible answer before each call. The files are whole, but the agents had not said that they were done.
+- **Low thinking has not been compared with high thinking.** Nine heroes were made with low thinking on DeepSeek Flash, for $1.01. One of them reached the time limit of 15 minutes. We do not know what they would have cost, or how they would have looked, with more thinking.
+- **The app has been tried only with the stand-in model.** It uses the same steps as the command line, which has done real runs. A real provider and a real key have not been used through the app yet.
+- **One person's choices are not a general result.** They also depend on these ten briefs. Three pages from one brief are three rounds, but they are not fully independent.
+- **Some design skills lose a part of themselves here.** `impeccable` normally downloads a helper program. The sandbox has no internet, so the skill has to use its own instructions for working without it.
+- **A skill that works by asking is undersold.** It gets no real answers here, so its result shows how it works alone. The reply has been tried only with the stand-in model.
+- **You may recognise a skill by its style.** After a few rounds, one skill's pages can look alike. The names stay hidden, but the habit does not.
 - **The model may have seen the problems.** They are public contest problems from early 2025. That helps every setup the same way, but it leaves less room for a skill.
 - **Some hidden tests are small.** In 25 of the 53 problems from AtCoder, the largest one is under 10 KB. A program that is too slow for the real contest can pass here. One of our own did.
 - **Other published answers could be wrong too.** We judged correct programs for only eight of the 73 problems, and all eight passed. A wrong answer makes a problem look unsolvable. That favours no setup, but it wastes money.

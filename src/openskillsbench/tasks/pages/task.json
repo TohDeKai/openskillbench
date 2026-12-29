@@ -1,0 +1,15 @@
+{
+  "title": "Small web pages",
+  "briefs": [
+    {"id": "bakery", "kind": "landing page", "title": "Aldergate Bread, a neighbourhood bakery"},
+    {"id": "ferry", "kind": "landing page", "title": "Skerry Line, a ferry to two small islands"},
+    {"id": "house-kitty", "kind": "landing page", "title": "Housekitty, an app for shared house costs"},
+    {"id": "soil-day", "kind": "landing page", "title": "Topsoil 2027, a one-day conference for growers"},
+    {"id": "violin-repair", "kind": "landing page", "title": "Marlowe & Finch, a violin repair workshop"},
+    {"id": "evening-school", "kind": "landing page", "title": "Kiln Street, an evening school for ceramics"},
+    {"id": "price-table", "kind": "component", "title": "Price table for a parcel locker service"},
+    {"id": "vet-booking", "kind": "component", "title": "Booking form for a vet"},
+    {"id": "home-energy", "kind": "component", "title": "Home energy panel"},
+    {"id": "recipe", "kind": "component", "title": "Recipe card that scales and times itself"}
+  ]
+}

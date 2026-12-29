@@ -13,6 +13,8 @@ name = "deepseek-flash"
 key = "DEEPSEEK_API_KEY"
 # How the key is sent: "x-api-key" or "bearer".
 send_key_as = "x-api-key"
+# How much the model thinks: "low" costs less. Without this line, Claude Code decides.
+# thinking = "low"
 
 # US dollars per million tokens. These are DeepSeek's peak prices.
 [prices]

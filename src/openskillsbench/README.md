@@ -1,23 +1,27 @@
 # The openskillsbench package
 
-This package compares two skills and no skill on one task: a code review, or a set of programming problems. The [main README](../../README.md) shows how to run it. [DESIGN.md](DESIGN.md) explains why it is built this way.
+This package compares two skills and no skill on one task: a code review, a set of programming problems, or a set of web pages to design. The [main README](../../README.md) shows how to run it. [DESIGN.md](DESIGN.md) explains why it is built this way.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `cli.py` | The `compare`, `report` and `download` commands |
+| `cli.py` | The `app`, `compare`, `judge`, `report` and `download` commands |
+| `compare.py` | The steps of a comparison, without printing or asking. The command line and the app both use it |
+| `local_server.py` | What every page served on this computer needs to keep other web pages out |
 | `settings.py` | Reads and checks the settings file |
 | `skills.py` | Checks a skill folder and takes its fingerprint |
-| `sandbox.py`, `docker.py`, `Dockerfile` | Run one review, or one try at a problem, in a sealed container |
+| `sandbox.py`, `docker.py`, `Dockerfile` | Run one review, one try at a problem or one page in a sealed container |
+| `alone.py` | What every agent is told about working without a person, and the one reply it can get |
 | `proxy.py` | Holds the API key, forwards model calls, counts the cost and enforces the spending limit |
 | `standin.py` | The free made-up model |
-| `tasks/` | One folder for each task. In a review task, `answers.json` lists the bugs that can be planted. `hard-problems` only says where its problems come from and which ones are left out |
+| `tasks/` | One folder for each task. In a review task, `answers.json` lists the bugs that can be planted. `hard-problems` only says where its problems come from and which ones are left out. `heroes` and `pages` have one file for each brief |
 | `repository.py` | Makes the small Git repository that the agent works in |
 | `scoring.py` | Matches findings to planted bugs by file and line |
 | `runs.py` | The run folder. It plans, saves and continues a comparison |
-| `results.py`, `page.py` | What both kinds of results share: costs, sentences and the look of the page |
-| `summary.py`, `report.py` | The numbers and the results page for reviews. `report.py` also writes the files for both kinds |
+| `results.py`, `page.py`, `results.css` | What all kinds of results share: costs, sentences, and the parts of the page |
+| `look.py`, `look.css`, `fonts/` | The look of every page, with its two typefaces and their licences. [The design document](../../DESIGN.md) explains it |
+| `summary.py`, `report.py` | The numbers and the results page for reviews. `report.py` also writes the files for every kind |
 | `model.py` | The data types that the other files share |
 
 In `problems/`:
@@ -29,6 +33,33 @@ In `problems/`:
 | `judge.py`, `run_tests.py`, `call.py` | Run a program on the tests in a container of its own, and compare its answers outside it |
 | `summary.py`, `page.py` | The numbers and the results page for problems |
 | `made_up.py` | The programs that the stand-in model writes |
+
+In `designs/`:
+
+| File | What it does |
+| --- | --- |
+| `__init__.py` | Reads the briefs and sets one up for the agent |
+| `browser/` | The browser that is added to the sandbox: the `screenshot` command for the agent, the checks in `look.mjs`, and the list of fonts |
+| `looks.py` | Opens a finished page in a container of its own, takes its pictures and saves what the checks found |
+| `choices.py` | The blind rounds, their random order and the saved choices |
+| `judging.py`, `judging_page.py` | The page on this computer where you choose |
+| `live.py` | The rules for a page that is opened live, and the live pages that the results page links to |
+| `summary.py`, `page.py` | The numbers and the results page for designs |
+| `made_up.py` | The pages that the stand-in model writes |
+
+In `app/`:
+
+| File | What it does |
+| --- | --- |
+| `server.py` | The addresses of the app |
+| `session.py` | What the app knows while it is open: the typed keys, the checked comparison and the one that runs |
+| `comparison.py`, `ranking.py` | Run a comparison, or the ranking of designs, in the background |
+| `library.py` | Finds the installed skills and the past runs |
+| `form.py` | Turns the form into settings, and settings into the form |
+| `form_page.py`, `ready_page.py`, `run_pages.py` | The pages: the form, the cost, and the runs |
+| `layout.py`, `style.py` | What the pages share, and what the app adds to the look |
+| `skill_picker.js` | Turns the two skill fields into dropdowns that you can search |
+| `setup_form.js` | Says in the heading of each folded part of the form what is in it |
 
 ## Checks
 

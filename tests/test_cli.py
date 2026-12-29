@@ -6,14 +6,22 @@ import signal
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
+from http.client import HTTPConnection
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import problem_files
 import pytest
+from design_files import finish, small_set
+from test_runs import make_order, start
 
-from openskillsbench import tasks
+from openskillsbench import cli, sandbox, tasks
 from openskillsbench.cli import main
+from openskillsbench.designs import live
+from openskillsbench.designs.choices import Choices, save_choices
+from openskillsbench.model import AnyTask
 from openskillsbench.problems import source
 
 SETTINGS = """
@@ -140,7 +148,7 @@ def test_missing_problems_are_explained_and_can_be_downloaded(
     data = file.read_bytes()
     file.unlink()
     assert problems(*TRY, "--no-skill-only") == 1
-    assert "openskillsbench download small" in capsys.readouterr().err
+    assert "uv run openskillsbench download small" in capsys.readouterr().err
 
     monkeypatch.setattr(source, "urlopen", lambda address, timeout: BytesIO(data[:-1]))
     assert problems("download", "small") == 1
@@ -231,6 +239,155 @@ def test_the_reviews_without_a_skill_can_be_asked_for_alone(folder: Path) -> Non
     assert "2 to do, 1 already done" in everything.stdout
 
 
+@pytest.fixture
+def given(monkeypatch: pytest.MonkeyPatch) -> Callable[[AnyTask], None]:
+    """Makes the program load this task, and not look for Docker."""
+    monkeypatch.setattr(sandbox, "check_docker", lambda: None)
+    return lambda task: monkeypatch.setattr(cli, "load_task", lambda *_: task)
+
+
+def test_only_a_finished_run_of_the_same_designs_can_be_judged(
+    tmp_path: Path, given: Callable[[AnyTask], None], capsys: pytest.CaptureFixture[str]
+) -> None:
+    designs = finish(tmp_path / "designs", small_set())
+    begun = start(tmp_path / "begun", replace(make_order(tmp_path / "begun", 1), task=small_set()))
+    order = make_order(tmp_path / "reviews")
+    reviews = start(tmp_path / "reviews", order)
+
+    def message(folder: Path, task: AnyTask) -> str:
+        given(task)
+        assert main(["judge", str(folder), "--no-open"]) == 1
+        return capsys.readouterr().err
+
+    assert "no designs to choose between" in message(reviews.folder, order.task)
+    assert "6 of 6 pages are not made yet" in message(begun.folder, small_set())
+    changed = replace(small_set(), fingerprint="briefs-2")
+    assert "The briefs have changed" in message(designs.folder, changed)
+
+
+def test_after_the_reveal_judging_only_shows_the_results(
+    tmp_path: Path,
+    given: Callable[[AnyTask], None],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live, "copy_fonts", lambda to: None)
+    run = finish(tmp_path, small_set())
+    places = {f"brief-{n}-1": {"none": 2, "a": 1, "b": 2} for n in (1, 2)}
+    save_choices(run, Choices(places, is_revealed=True))
+    given(small_set())
+
+    assert main(["judge", str(run.folder), "--no-open"]) == 0
+
+    said = capsys.readouterr().out
+    assert "You have chosen in every round already." in said
+    assert f"Results: {run.folder / 'results.html'}" in said
+    assert json.loads((run.folder / "results.json").read_text())["rounds"] == places
+
+
+def design_settings(folder: Path, *briefs: str) -> None:
+    chosen = SETTINGS.replace('"refunds"', f'"pages"\nbriefs = {json.dumps(briefs)}')
+    (folder / "settings.toml").write_text(chosen)
+
+
+def test_designs_are_not_made_without_something_to_rank_them_against(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    design_settings(folder, "bakery")
+    settings = str(folder / "settings.toml")
+
+    assert main(["compare", settings, "--stand-in", "--yes", "--no-skill-only"]) == 1
+
+    assert "leave --no-skill-only out" in capsys.readouterr().err
+
+
+@pytest.mark.docker
+def test_heroes_and_the_thinking_that_was_set_are_named_before_anything_starts(
+    folder: Path,
+) -> None:
+    text = SETTINGS.replace('"refunds"', '"heroes"').replace('"flash"', '"flash"\nthinking = "low"')
+    (folder / "settings.toml").write_text(text)
+
+    asked = run_program(folder, "compare", "settings.toml", key="fake-key-123", answer="n\n")
+
+    assert "Task      Heroes, the first screen of a web page" in asked.stdout
+    assert "Model     flash at https://api.example.com/anthropic, low thinking" in asked.stdout
+    assert "Pages     30 to do, 0 already done, 1 for each brief and setup" in asked.stdout
+    assert "$0.65 to $3.96 for what is to do. This is a guess." in asked.stdout
+
+
+@pytest.mark.docker
+def test_designs_are_made_judged_blind_and_then_shown_with_their_makers(folder: Path) -> None:
+    design_settings(folder, "recipe")
+    asked = run_program(folder, "compare", "settings.toml", key="fake-key-123", answer="n\n")
+    assert "Pages     3 to do, 0 already done, 1 for each brief and setup" in asked.stdout
+    assert "Rounds    1 for you to judge" in asked.stdout
+    assert "A clear answer takes at least 7." in asked.stdout
+    assert "$0.36 to $0.85 for what is to do. This is a guess." in asked.stdout
+
+    made = run_program(folder, "compare", "settings.toml", "--stand-in", "--yes", "--no-open")
+
+    assert made.returncode == 0, made.stderr
+    [run] = (folder / "runs").iterdir()
+    assert f"uv run openskillsbench judge runs/{run.name}" in made.stdout
+    progress = [line for line in made.stdout.splitlines() if " of 3 " in line]
+    assert len(progress) == 3
+    assert all("recipe: page made" in line for line in progress)
+    assert not any(maker in "".join(progress) for maker in ("careful", "quick", "skill"))
+    assert "careful cost" not in (run / "results.html").read_text()
+    for transcript in run.glob("reviews/*/attempt-1/transcript.jsonl"):
+        # The model got its picture: it went through Claude Code and the proxy.
+        assert '"media_type":"image/png"' in transcript.read_text().replace(" ", "")
+        calls = (transcript.parent / "calls.jsonl").read_text().splitlines()
+        review = json.loads((transcript.parents[1] / "review.json").read_text())
+        # The stand-in may ask something first, and is then told to go on.
+        assert [json.loads(call)["status"] for call in calls] == [200] * (
+            5 + review["told_to_go_on"]
+        )
+
+    stopped = judge(folder, run, stop=True)
+    assert stopped.returncode == 130
+    assert f"To go on:\n  uv run openskillsbench judge runs/{run.name}" in stopped.stderr
+    ended = judge(folder, run, stop=False)
+    assert ended.returncode == 0, ended.stderr
+    results = json.loads((run / "results.json").read_text())
+    assert sorted(results["rounds"]["recipe-1"].values()) == [1, 2, 3]
+    page = (run / "results.html").read_text()
+    assert "Who made what" in page
+    links = set(re.findall(r'href="(live/[^"]+)"', page))
+    assert len(links) == 3 and all((run / link).exists() for link in links)
+    assert len(list((run / "live/fonts").iterdir())) > 60
+
+
+def judge(folder: Path, run: Path, stop: bool) -> subprocess.CompletedProcess[str]:
+    """Open the page for judging. Then stop it with Ctrl-C, or choose and ask who made what."""
+    program = subprocess.Popen(
+        [*PROGRAM, "judge", f"runs/{run.name}", "--no-open"],
+        cwd=folder,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+        preexec_fn=accept_ctrl_c_even_when_the_tests_run_in_the_background,
+    )
+    assert program.stdout
+    address = next(line.split()[-1] for line in program.stdout if "Choose here" in line)
+    if stop:
+        os.killpg(program.pid, signal.SIGINT)
+    else:
+        assert post(f"{address}1", "place-0=2&place-1=1&place-2=3") == 303
+        assert post(f"{address}end", "") == 200
+    out, error = program.communicate(timeout=60)
+    return subprocess.CompletedProcess(program.args, program.returncode, out, error)
+
+
+def post(address: str, form: str) -> int:
+    parts = urlsplit(address)
+    connection = HTTPConnection("127.0.0.1", parts.port, timeout=10)
+    connection.request("POST", parts.path, form, {"Origin": f"http://{parts.netloc}"})
+    return connection.getresponse().status
+
+
 def accept_ctrl_c_even_when_the_tests_run_in_the_background() -> None:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
@@ -253,7 +410,7 @@ def test_a_comparison_stopped_with_ctrl_c_goes_on_where_it_was(folder: Path) -> 
     _, error = first.communicate(timeout=60)
 
     assert first.returncode == 130
-    assert "openskillsbench compare settings.toml --stand-in --yes --no-open" in error
+    assert "uv run openskillsbench compare settings.toml --stand-in --yes --no-open" in error
     (run,) = (folder / "runs").iterdir()
     label = f"label=openskillsbench.run={run.name}"
     for kind in (("ps", "--all"), ("network", "ls")):

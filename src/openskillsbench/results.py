@@ -22,6 +22,7 @@ class Review[S]:
     calls: tuple[Call, ...]
     score: S
     built_in_skills: tuple[str, ...]
+    told_to_go_on: bool | None = None
 
     @property
     def loaded_skill(self) -> bool:
@@ -68,6 +69,11 @@ class SetupResult[S]:
     @property
     def stopped(self) -> int:
         return sum(review.outcome is not Outcome.FINISHED for review in self.reviews)
+
+    @property
+    def told_to_go_on(self) -> int | None:
+        told = [review.told_to_go_on for review in self.reviews]
+        return None if None in told else sum(map(bool, told))
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +134,8 @@ def read_review[S](run: Run, saved: SavedReview, score: S) -> Review[S]:
     with (saved.folder / "transcript.jsonl").open("rb") as transcript:
         built_in = built_in_skills(transcript, setup.skill)
     calls = read_calls(saved.folder)
-    return Review(saved.planned, saved.outcome, saved.seconds, calls, score, built_in)
+    told = saved.told_to_go_on
+    return Review(saved.planned, saved.outcome, saved.seconds, calls, score, built_in, told)
 
 
 def average(values: Iterable[float]) -> float | None:
@@ -272,7 +279,11 @@ def run_json(page: Comparison[Any, Any]) -> dict[str, Any]:
             "title": page.task.title,
             "fingerprint": page.task.fingerprint,
         },
-        "model": {"name": run.settings.model.name, "address": run.settings.model.address},
+        "model": {
+            "name": run.settings.model.name,
+            "address": run.settings.model.address,
+            "thinking": run.settings.model.thinking,
+        },
         "claude_code": run.claude_code,
         "reviews_planned": len(run.plan),
         "reviews_finished": len(page.reviews),
@@ -298,6 +309,7 @@ def setup_json(result: SetupResult[Any]) -> dict[str, Any]:
         "reviews": len(result.reviews),
         "runs_skill_loaded": result.loaded if skill else None,
         "runs_used_built_in_skill": result.used_built_in,
+        "runs_told_to_go_on": result.told_to_go_on,
         "cost_per_review_usd": result.cost_usd,
         "seconds_per_review": result.seconds,
         "tokens_per_review": result.tokens,
@@ -314,4 +326,5 @@ def review_json(review: Review[Any]) -> dict[str, Any]:
         "score": asdict(review.score),
         "skill_loaded": review.loaded_skill,
         "built_in_skills_used": review.built_in_skills,
+        "told_to_go_on": review.told_to_go_on,
     }

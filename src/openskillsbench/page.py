@@ -1,16 +1,25 @@
-"""The parts of the results page that every kind of task shares."""
+"""The parts of the results page that every kind of task shares.
+
+The green top gives the answer, with one lane for each setup. Everything below it is the evidence.
+"""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import asdict
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import asdict, dataclass
+from datetime import datetime
 from html import escape
+from pathlib import Path
 from typing import Any
 
+from openskillsbench.look import FONT_RULE, LOOK
 from openskillsbench.model import Outcome
-from openskillsbench.results import Comparison, Review, duration, money
+from openskillsbench.results import Comparison, Gap, Review, SetupResult, duration, money
 
+CSS = (Path(__file__).parent / "results.css").read_text()
+# A page without this mark was made with an older look, and can be made again.
+MARK = '<meta name="generator" content="openskillsbench, look 2">'
 OUTCOMES = {
     Outcome.FINISHED: "Finished",
     Outcome.TIME_LIMIT: "Stopped at the time limit",
@@ -18,6 +27,24 @@ OUTCOMES = {
     Outcome.LENGTH_LIMIT: "Stopped because its answers were too long",
     Outcome.ERROR: "Failed",
 }
+COLOUR = {"more": "good", "fewer": "bad", "too close to call": "open"}
+
+type Row[R] = tuple[str, Callable[[R], object]]
+
+
+@dataclass(frozen=True, slots=True)
+class Lane:
+    """One setup in the answer. The words are HTML, apart from the name."""
+
+    result: SetupResult[Any]
+    figure: str
+    of: str
+    each: str
+    more: str = ""
+
+
+def has_new_look(file: Path) -> bool:
+    return MARK in file.read_text("utf-8", "replace")
 
 
 def text(value: object) -> str:
@@ -32,39 +59,129 @@ def count(number: int, thing: str, things: str = "") -> str:
     return f"{number:,} {thing if number == 1 else things or f'{thing}s'}"
 
 
-def document(page: Comparison[Any, Any], intro: str, parts: Iterable[str]) -> str:
+def in_lanes[R: SetupResult[Any]](page: Comparison[Any, R]) -> tuple[R, ...]:
+    """The two skills and then no skill: the order of the lanes on every page."""
+    none, *skills = page.results
+    return (*skills, none)
+
+
+def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
     a, b = (result.setup.label for result in page.results[1:])
-    title = f"{text(a)} or {text(b)}?"
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} openskillsbench</title>
-<style>{CSS}</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
+{FONT_RULE}; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">{MARK}
+<title>{text(a)} or {text(b)}? openskillsbench</title>
+<style>{LOOK}{CSS}</style>
 </head>
 <body>
-{_stand_in(page)}
-<header><div class="in"><p class="brand">openskillsbench</p>
-<h1>{title}</h1><p>{intro}</p></div></header>
-<main class="in">{"".join(parts)}</main>
+{_stand_in(page)}<header class="brand"><div class="in">openskillsbench</div></header>
+<main><div class="band"><div class="in">{top}</div></div>
+<div class="in">{"".join(parts)}</div></main>
 </body>
 </html>
 """
 
 
-def spent(page: Comparison[Any, Any]) -> str:
-    word = "of made-up cost" if page.run.stand_in else "spent"
-    return f"{money(page.spent_usd)} {word} in total"
-
-
 def _stand_in(page: Comparison[Any, Any]) -> str:
     if not page.run.stand_in:
         return ""
-    return """<aside class="alert top"><div class="in"><strong>These numbers are made up.</strong>
-No real model was used and nothing was spent. This page only shows that the comparison works.
+    return """<aside class="alert"><div class="in"><strong>These numbers are made up.</strong>
+<p>No real model was used and nothing was spent. This page only shows that the comparison works.</p>
 </div></aside>"""
+
+
+def notice(heading: str, body: str) -> str:
+    """The top of a page that has no answer yet."""
+    return f'<h1>{heading}</h1><p class="lead">{body}</p>'
+
+
+def answer[R: SetupResult[Any]](
+    sentence: str,
+    notes: Iterable[str],
+    lanes: Sequence[Lane],
+    gaps: Sequence[Gap[R]],
+    calls: Callable[[Gap[R]], tuple[str, str]],
+) -> str:
+    """`calls` gives the words for a gap, and what it rests on."""
+    said = "".join(f'<p class="lead">{text(note)}</p>' for note in notes)
+    against_none, between = gaps[:2], gaps[2]
+    a, b, none = lanes
+    shown = "".join(
+        _lane(lane, none, _call(gap, calls)) for lane, gap in zip((a, b), against_none, strict=True)
+    )
+    names = f"{text(between.first.setup.label)} against {text(between.second.setup.label)}"
+    words, why = calls(between)
+    return f"""<h1>{text(sentence)}</h1>{said}
+<div class="lanes">{shown}{_lane(none, none, "")}
+<div class="between"><p><strong>{names}</strong><br>{why}</p>
+<p class="call {COLOUR[between.verdict]}"><strong>{words}</strong></p></div></div>"""
+
+
+def _call[R: SetupResult[Any]](gap: Gap[R], calls: Callable[[Gap[R]], tuple[str, str]]) -> str:
+    words, why = calls(gap)
+    return f"""<p class="call {COLOUR[gap.verdict]}"><strong>{words}</strong>
+Against no skill: {why[0].lower()}{why[1:]}</p>"""
+
+
+def _lane(lane: Lane, none: Lane, call: str) -> str:
+    result, name = lane.result, f"lane-{lane.result.setup.id}"
+    extra = (result.cost_usd or 0) - (none.result.cost_usd or 0)
+    against = ""
+    if call:
+        is_same = money(result.cost_usd or 0) == money(none.result.cost_usd or 0)
+        more = f"{money(abs(extra))} {'more' if extra > 0 else 'less'} than no skill"
+        against = "<br>The same as no skill" if is_same else f"<br>{more}"
+    last = call or '<p class="base">What both skills are measured against.</p>'
+    return f"""<section class="lane{"" if call else " none"}" aria-labelledby="{name}">
+<h2 class="name" id="{name}">{text(result.setup.label)}</h2>
+<div><p class="score"><span class="big">{lane.figure}</span> {lane.of}</p>{lane.more}</div>
+<p class="cost"><strong>{money(result.cost_usd or 0)}</strong> {lane.each}{against}</p>
+{last}</section>"""
+
+
+def facts(page: Comparison[Any, Any], task: str, things: str, planned: int) -> str:
+    model = page.run.settings.model
+    thinking = f", {model.thinking} thinking" if model.thinking else ""
+    made = datetime.fromisoformat(page.run.created)
+    cost = "of made-up cost in total" if page.run.stand_in else "in total"
+    shown = (
+        ("Task", text(task)),
+        ("Model", f"{text(model.name)}{thinking}"),
+        ("Finished", f"{len(page.reviews)} of {planned} {things}, {made.day} {made:%B %Y}"),
+        ("Spent", f"{money(page.spent_usd)} {cost}, with tries that did not finish"),
+    )
+    items = "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in shown)
+    return f'<dl class="facts">{items}</dl>'
+
+
+def section(name: str, heading: str, body: str, say: str = "") -> str:
+    said = f'<p class="say">{say}</p>' if say else ""
+    return f"""<section aria-labelledby="{name}"><h2 id="{name}">{heading}</h2>{said}{body}
+</section>"""
+
+
+def fold(name: str, heading: str, hint: str, body: str, tag: str = "h2") -> str:
+    """A part that few people need. Its heading says what is in it."""
+    return f"""<details class="fold" id="{name}"><summary><{tag}>{heading}</{tag}>
+<span>{hint}</span></summary>{body}</details>"""
+
+
+def numbers[R: SetupResult[Any]](results: Sequence[R], each: str, rows: Iterable[Row[R]]) -> str:
+    """A table with a column for each setup."""
+    head = (each, *(text(result.setup.label) for result in results))
+    cells = [
+        (label, *(str(show(result)) if result.reviews else "–" for result in results))
+        for label, show in rows
+    ]
+    return table(f"{each}, for each setup", head, cells, "three")
+
+
+def loaded(result: SetupResult[Any]) -> str:
+    return f"{result.loaded} of {len(result.reviews)}" if result.setup.skill else "–"
 
 
 def table(caption: str, head: Sequence[str], rows: Iterable[Sequence[str]], kind: str) -> str:
@@ -83,24 +200,16 @@ def table(caption: str, head: Sequence[str], rows: Iterable[Sequence[str]], kind
 <tbody role="rowgroup">{body}</tbody></table>"""
 
 
-def answer(sentences: Sequence[str], notes: Iterable[str], rows: str, measured: str) -> str:
-    alerts = "".join(f'<p class="alert">{text(note)}</p>' for note in notes)
-    return f"""<section class="panel first" aria-labelledby="answer">
-<h2 id="answer">The answer</h2>
-<p class="lead">{text(" ".join(sentences))}</p>{alerts}</section>
-<ul class="rows" aria-label="{measured}, setup against setup">{rows}</ul>"""
-
-
-def notice(heading: str, body: str) -> str:
-    return f"""<section class="panel first" aria-labelledby="answer">
-<h2 id="answer">{heading}</h2>
-<p class="alert">{body}</p></section>"""
+def told_to_go_on(result: SetupResult[Any]) -> str:
+    told = result.told_to_go_on
+    return "–" if told is None else f"{told} of {len(result.reviews)}"
 
 
 def figures(review: Review[Any], *results: str) -> str:
     has_skill = review.planned.setup != "none"
     shown = (
         OUTCOMES[review.outcome],
+        *(("Told to go on",) if review.told_to_go_on else ()),
         *results,
         count(review.tokens, "token"),
         money(review.cost_usd),
@@ -110,14 +219,29 @@ def figures(review: Review[Any], *results: str) -> str:
     return "".join(f"<span>{figure}</span>" for figure in shown)
 
 
-def how_to_read(page: Comparison[Any, Any], rules: Iterable[str]) -> str:
-    items = "".join(f"<li>{item}</li>" for item in (*rules, *_facts(page)))
-    return f"""<section aria-labelledby="how"><h2 id="how">How to read this</h2>
-<ul class="panel facts">{items}</ul></section>"""
+def how_to_read(page: Comparison[Any, Any], key: Iterable[str], more: Iterable[str]) -> str:
+    """The rules that can change how you see the answer stay open. The others are a click away."""
+    first = "".join(f"<li>{item}</li>" for item in key)
+    rest = "".join(f"<li>{item}</li>" for item in (*more, *_facts(page)))
+    measured = fold(
+        "measured",
+        "How it was measured",
+        "The sandbox, the prices and the versions",
+        f'<ul class="rules">{rest}</ul>',
+        "h3",
+    )
+    return section("how", "How to read this", f'<ul class="rules">{first}</ul>{measured}')
 
 
 def _facts(page: Comparison[Any, Any]) -> Iterator[str]:
     run, model = page.run, page.run.settings.model
+    if any(review.told_to_go_on is not None for review in page.reviews):
+        yield (
+            "Nobody answers the agent’s questions. If it stops before its answer is saved, it is "
+            "told once that nobody can answer, and to finish. Every setup gets the same words, "
+            "and what follows counts in its cost and time. A skill that works by asking you "
+            "things may do better in real work."
+        )
     used = ", ".join(
         f"{text(result.setup.label)}: {result.used_built_in} of {len(result.reviews)} runs"
         for result in page.results
@@ -128,88 +252,20 @@ def _facts(page: Comparison[Any, Any]) -> Iterator[str]:
     others = ", ".join(f"{raw(name)} ({count(n, 'call')})" for name, n in asked.items())
     yield f"Calls that asked for another model than {text(model.name)}: {others or 'none'}."
     yield f"The model’s address is {text(model.address)}."
+    if model.thinking:
+        yield (
+            f"The model was asked to think at the level “{model.thinking}” in every setup. With "
+            "another level, the result could be another one."
+        )
     for prices in run.prices_used:
         each = ", ".join(f"{k.replace('_', ' ')} {v:g}" for k, v in asdict(prices).items())
         yield f"Prices in US dollars per million tokens: {each}."
     if len(run.prices_used) > 1:
         yield "The prices changed during this run. Each call is counted at the price set then."
-    yield "Average costs leave out tries that failed. The total at the top includes them."
+    yield "Average costs leave out tries that failed. The total under the answer includes them."
     prints = (f"{text(s.label)} {s.skill.fingerprint[:12]}" for s in run.setups if s.skill)
     yield (
         f"Claude Code {text(run.claude_code)}. Fingerprints: {', '.join(prints)}, "
         f"task {run.task_fingerprint[:12]}. "
         f"Sandbox image {text(', '.join(run.image_ids))}. Run {text(run.id)}."
     )
-
-
-CSS = """
-:root{--ground:#E6EFE8;--band:#0B4A3B;--ink:#0C2B22;--muted:#3F5A50;--line:#C6D6CB;--panel:#FFF;
---tint:#D3EBDD;--on-band:#D5EBDD;--good:#35B87F;--open:#FFD23F;--bad:#F4704F}
-*{box-sizing:border-box}
-body{margin:0;background:var(--ground);color:var(--ink);color-scheme:light;overflow-wrap:anywhere;
-font:16px/1.5 Archivo,Arial,sans-serif}
-h1,h2,p,ul{margin:0;padding:0}
-.in{max-width:1408px;margin:0 auto;padding-inline:64px}
-header{background:var(--band);color:var(--on-band)}
-header .in{padding-block:24px 64px}
-header p{max-width:74ch;font-size:18px}
-.brand{font-stretch:115%;font-weight:700;color:#fff}
-h1,.big{font-stretch:72%;font-weight:800;letter-spacing:-.01em;line-height:1}
-h1{margin:20px 0 14px;font-size:clamp(36px,6vw,72px);color:#fff;text-wrap:balance}
-h2{margin-bottom:12px;font-size:28px;line-height:1.15;font-stretch:85%;font-weight:750}
-section{margin-top:44px}main{padding-bottom:64px}.panel{background:var(--panel);padding:22px 28px}
-.first{margin-top:-28px;position:relative}
-.lead{max-width:66ch;font-size:21px}.say{max-width:66ch;margin-bottom:12px}.muted{color:var(--muted)}
-.alert{margin-top:16px;padding:16px 22px;background:var(--open);font-weight:600}
-.copy{margin-top:12px;padding:16px 22px;border:1px solid var(--line)}
-.top{margin:0;padding-inline:0;font-weight:400}.top strong{font-size:20px}
-.rows{display:grid;gap:6px;list-style:none}
-.first+.rows,.rows+.panel{margin-top:6px}
-.row{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) 128px 248px;align-items:center;
-min-height:88px;padding-left:28px;background:var(--panel)}
-.row strong{font-size:20px}
-.row .big{padding-right:22px;font-size:48px;text-align:right}
-.call{display:flex;align-items:center;align-self:stretch;padding:8px 22px;color:#05231A}
-.call strong{font-size:24px;font-stretch:85%;line-height:1.15}
-.good{background:var(--good)}.open{background:var(--open)}.bad{background:var(--bad)}
-.spread{grid-template-columns:minmax(0,3fr) minmax(0,7fr) 128px}
-.scale{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-self:end}
-.scale span{display:flex;flex-direction:column;justify-content:end;align-items:center;gap:3px;
-padding-top:12px}
-.scale i{width:70%;max-width:56px;height:12px;background:var(--ink)}
-.scale b{align-self:stretch;border-top:2px solid var(--ink);text-align:center;font-weight:600}
-table{width:100%;border-collapse:collapse;text-align:left}
-caption{padding-bottom:12px;text-align:left;font-size:18px;font-weight:700}
-th,td{padding:10px 20px 10px 0;border-top:1px solid var(--line);vertical-align:top}
-thead th{border-top:0;border-bottom:3px solid var(--ink)}
-tbody th{font-weight:500}
-.list{table-layout:fixed}.list thead th:is(:first-child,:last-child,:nth-last-child(3)){width:22%}
-.three :is(th,td){width:22%}.three :is(th,td):first-child{width:34%}
-td .big{font-size:32px}code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
-summary{display:flex;flex-wrap:wrap;gap:4px 22px;padding:16px 28px;background:var(--panel);
-cursor:pointer}summary::before{content:"+";width:1ch;font-weight:800}
-[open]>summary::before{content:"–"}summary strong{flex:1 1 240px}
-summary:hover,[open]>summary{background:var(--tint)}
-summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-.facts{padding-left:48px}.facts li{max-width:74ch;margin-block:8px}
-@media (prefers-reduced-motion:no-preference){.call{animation:call 620ms cubic-bezier(.16,1,.3,1)}
-@keyframes call{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}}
-@media (max-width:820px){
-.in{padding-inline:20px}.panel{padding:18px 20px}
-.row{grid-template-columns:minmax(0,1fr) auto;padding:14px 0 0 20px;gap:4px 12px}
-.row .big{grid-column:2;grid-row:1;font-size:40px;padding-right:20px}
-.row .muted,.scale{grid-column:1/-1}.scale{margin:0 20px 14px 0}
-.call{grid-column:1/-1;margin:8px 0 0 -20px;padding:12px 20px}
-summary{padding:14px 20px}summary strong{flex-basis:70%}
-table,thead,tbody,caption{display:block}
-.three tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;padding:10px 0;
-border-top:1px solid var(--line)}
-.three :is(th,td),.three :is(th,td):first-child{width:auto;padding:0;border:0}
-.three tbody th{grid-column:1/-1}.three thead th:first-child{grid-column:1/-1}
-td .big{font-size:clamp(16px,5vw,26px)}
-.list thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-.list tr{display:block;padding:12px 0;border-top:1px solid var(--line)}
-.list :is(th,td){display:block;padding:2px 0;border:0}
-.list td::before{content:attr(data-label) ": ";font-weight:600}
-}
-"""

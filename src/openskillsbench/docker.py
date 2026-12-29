@@ -53,7 +53,8 @@ def pipe(stream: IO[bytes] | None) -> IO[bytes]:
 
 def pack(source: Path, name: str) -> bytes:
     stream = io.BytesIO()
-    with tarfile.open(fileobj=stream, mode="w") as archive:
+    # `docker build` does not recognise an archive that starts with the default format's header.
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.GNU_FORMAT) as archive:
         for parent in reversed(Path(name).parents[:-1]):
             folder = tarfile.TarInfo(str(parent))
             folder.type, folder.mode = tarfile.DIRTYPE, 0o755

@@ -19,14 +19,14 @@ The app stays model agnostic throughout: any provider with an address in Anthrop
 
 ## Where things stand
 
-Phases 1 and 2 are built, and both gates pass on Kai’s Mac. Phase 3 has started. Kai ran the first paid test on DeepSeek: one review for each setup, $0.03 in total. It showed two problems. Neither skill loaded, and every setup found all six bugs. Skills are now started by name, which is tested only on the free stand-in model. The bugs were made harder, but five more reviews without a skill still found 5.8 of 6, for $0.11. A larger task with 18 possible bugs did not help: five reviews without a skill found 17.4 of 18, for $0.36. So there are no six bugs to keep, and task 3.3c is dropped. Kai chose another kind of task instead: hard programming problems, judged by running the program. It is built and tested on the free stand-in model. The next step is to measure how many of the 73 problems DeepSeek Flash solves without a skill.
+Phases 1 and 2 are built, and both gates pass on Kai’s Mac. Phase 3 has started. Kai ran the first paid test on DeepSeek: one review for each setup, $0.03 in total. It showed two problems. Neither skill loaded, and every setup found all six bugs. Skills are now started by name, which is tested only on the free stand-in model. The bugs were made harder, but five more reviews without a skill still found 5.8 of 6, for $0.11. A larger task with 18 possible bugs did not help: five reviews without a skill found 17.4 of 18, for $0.36. So there are no six bugs to keep, and task 3.3c is dropped. Kai chose another kind of task instead: hard programming problems, judged by running the program. It is built and tested on the free stand-in model. A design task is built as well: small web pages that Kai ranks without knowing who made them. Kai made and ranked the first nine heroes with two real skills, for $1.01. The app is built too, ahead of the rest of phase 4, and works with the stand-in model. Still open: measure how many of the 73 problems DeepSeek Flash solves without a skill, and decide whether to pay for the full set of heroes.
 
 | | Phase | Outcome | Status | API spend on DeepSeek Flash | Claude’s build time |
 | --- | --- | --- | --- | --- | --- |
 | **Now: MVP** | 1. Safe runner | Claude Code reviews code in a sealed container | Done | None | 20 to 40 minutes |
 | | 2. Task, scoring and results | One command runs a full comparison on a stand-in model | Done | None | 20 to 40 minutes |
-| | 3. Real comparison | Your two skills, measured | In progress: the programming problems are ready to be measured | $1 to $5.50 to measure, then about $2.50 to $13.50 to compare. Both are guesses | Under 15 minutes |
-| **Next** | 4. App | The same comparison without the command line | Not started | $2.50 to $9 | 2 to 3 hours |
+| | 3. Real comparison | Your two skills, measured | In progress: the first design comparison is done, and the programming problems are ready for a real model | Problems: $1 to $5.50 to measure, then about $2.50 to $13.50 to compare. Designs: about $1.25 for 9 whole pages, from six real ones. 9 heroes with low thinking cost $1.01, so all 90 would cost about $10 | Under 15 minutes |
+| **Next** | 4. App | The same comparison without the command line | In progress: 4.1 is done, and 4.2, 4.3 and 4.8 in part | $2.50 to $9 | 2 to 3 hours |
 | **Later** | 5. Verdicts | “Better”, “worse” or “no clear difference”, from 20 tasks | Not started | $9 to $33 for each three-skill comparison | Set after phase 4 |
 | | 6. Sharing | Public results that others can repeat | Not started | Set later | Set later |
 
@@ -113,6 +113,11 @@ Costs money. Every step counts towards the $5 limit.
 | 3.3d Build the programming problems | 73 hard contest problems can be tried, judged and compared, tested on the stand-in model | Claude | 3.3b | 0. Done |
 | 3.3e Measure the problems | Each problem is tried once without a skill, and the ones the model fails are known | Kai starts it | 3.3d | 73 tries |
 | 3.4 Run the comparison | Two skills and no skill have tried the chosen problems, and the results page is filled in | Kai starts it | 3.3e | 180 tries for 20 problems with 3 runs |
+| 3.4a Build the design task | Ten briefs can be made, checked, judged blind and compared, tested on the stand-in model | Claude | – | 0. Done |
+| 3.4b First look at designs | Three heroes are made once by each setup. We can see that both skills load, that the model reads its screenshots, and what a hero costs | Kai starts it and judges 3 rounds | 3.4e | 9 heroes. Done, for $1.01. One reached the time limit |
+| 3.4c Compare the design skills | Kai has judged all rounds, and the results page shows design and cost | Kai starts it and judges 30 rounds | 3.4b | 90 heroes |
+| 3.4d Go on when a skill asks something | Every setup is told that nobody can answer. An agent that stops without its answer gets one fixed reply, and the results page counts how often | Claude | 3.4a | 0. Done |
+| 3.4e Make designs cheaper | A task for the first screen only, and a setting for how much the model thinks, tested on the stand-in model | Claude | 3.4a | 0. Done |
 | 3.5 Check by hand | Kai has read one try from each setup and agrees with the verdicts | Kai | 3.4 | 0 |
 | 3.6 Update the plan | Real costs replace the PRD’s estimates, and the next phase is confirmed or changed | Claude, Kai | 3.5 | 0 |
 
@@ -124,14 +129,14 @@ Costs money. Every step counts towards the $5 limit.
 
 | Task | Notes |
 | --- | --- |
-| 4.1 Build Compare, Run and Results | Uses the reviews saved in phase 3, so it is free to build. FR-032, FR-034 |
-| 4.2 Connect real runs | Start, progress, stop, resume and spending limit. FR-012, FR-029, FR-030 |
-| 4.3 Build Models and Connect a provider | Decide where the key is kept between sessions. Show “Tested” only for a provider that has completed a real run. FR-005, FR-037 |
+| 4.1 Build Compare, Run and Results | Done on 28 December. The results open as the saved page. FR-032, FR-034 |
+| 4.2 Connect real runs | Built, and tested on the stand-in model. Done when Kai has finished one real run in the app. FR-012, FR-029, FR-030 |
+| 4.3 Build Models and Connect a provider | Built as part of the form. For now the key is not kept between sessions. Still open: show “Tested” only for a provider that has completed a real run. FR-005, FR-037 |
 | 4.4 Add skills from GitHub | Keep the subfolder in the link (F11) and check the skill before spending (F12). FR-002, FR-003 |
 | 4.5 Choose the runner | Decide between Harbor and the MVP’s runner before more tasks are written, because it sets the task format |
 | 4.6 Grow to five tasks and more skills | Allows the quick check, with one set of no-skill runs shared by every skill. FR-027 |
 | 4.7 Save results on the computer | FR-035 |
-| 4.8 Handle what goes wrong | Docker off, key rejected, limit reached. Lost connection, rate limit and sleep share one “paused” screen |
+| 4.8 Handle what goes wrong | Docker off, key rejected and limit reached are done. Still open: lost connection, rate limit and sleep share one “paused” screen |
 | 4.9 One install command and instructions | Then watch one person who has never seen the app use it, and fix what stops them |
 
 The quick check is the only run size, so it becomes the default (F22). Keyboard focus and announcements are built in from the start (T3, T4, T5, T8). If this phase has to shrink, cut the task preview and Markdown export first.
@@ -162,6 +167,7 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 | How much to spend on measuring the problems | Task 3.3e | Start with the $1 limit. The order is mixed, so what is done by then is a fair sample. Raise it if the first results look useful |
 | Which two skills to compare on programming problems | Task 3.4 | `tdd-workflow` and `verification-loop` from ECC, which are already installed. The two review skills do not fit this task |
 | How much the comparison may cost. The $5 limit may be too low for 180 tries | Task 3.4 | Decide with the real cost for each try from 3.3e |
+| How much the 90 heroes may cost | Task 3.4c | Decide with the real cost for each hero from 3.4b |
 | Make the repository private? It is public, along with the PRD’s note that authors will not be warned about poor results | Now | Private until the MVP is done |
 | The most a quick check and a full run may cost | Task 3.2 | Set both before seeing real costs, so the results cannot sway them |
 | Where saved results live. The PRD says a database in Docker | Task 4.7 | A single SQLite file, so results open when Docker is off |
@@ -171,10 +177,13 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 
 | Risk | Sign | Response |
 | --- | --- | --- |
-| A skill does not load, so its result is really the no-skill result. This happened in the first paid test | The results page warns when a skill loaded in fewer than all its runs | Skills are now started by name. Check the row “Runs where the skill loaded” before reading the scores |
+| A skill does not load, so its result is really the no-skill result. This happened in the first paid test | The results page warns when a skill loaded in fewer than all its runs | Skills are now started by name. Check the row “where the skill loaded” before reading the scores |
 | Skills or sub-agents misbehave on a model that is not Claude, which Anthropic [does not support](https://code.claude.com/docs/en/llm-gateway) | Task 3.2 fails | Try DeepSeek V4 Pro, then another provider. Only the settings file changes |
 | The task is too easy or too hard to separate the skills. All three versions so far were too easy | With no skill, the agent averages more than 4 bugs, or fewer than 2 | Making the project four times larger did not help, so the next task is not built on a guess. It takes problems that others marked as hard, and keeps the ones the model fails |
 | The model solves nearly all 73 problems, or almost none | Task 3.3e leaves fewer than 10 problems, or the ones left are never solved by anyone | A weaker model, or a different kind of task. Decide after the first round |
+| The three pages in a round look alike, so the choices are noise | Many shared places in 3.4b, or pages that differ only in small ways | Write briefs that leave more room, or compare skills that differ more |
+| A skill keeps asking questions, so its result says little about it | The row “had to be told to go on” is high for one skill, or its pages are missing | Read what it asked. If it matters, let a second model play the client with a fixed answer sheet for each brief |
+| The model cannot use its screenshots | In 3.4b, the transcripts show no picture, or an error after one | Compare anyway, because every setup has the same limit, or use another model |
 | The script misses valid findings, or the agent finds a real bug nobody planted | Unmatched findings that look right in 3.5 | Fix the matching or the answers, and rescore the saved reviews for free |
 | The container can still reach the internet or this Mac | The safety test fails. It passes today, but a Docker update could change that | Fix it before any paid run |
 | One model call passes the spending limit. DeepSeek may raise the output limit that the estimate relies on | In 3.2, a call costs more than was set aside | The next call is refused, so the excess is one call. A small prepaid balance at the provider works as a second limit |
@@ -190,6 +199,14 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 - **The model suspects a test.** All five reviews mention planted bugs or a grader in their reasoning.
 - **A new kind of task: programming problems.** Kai asked for algorithm problems, such as Advent of Code. Its author asks people not to copy its puzzles and not to use AI on them, so the problems come from LiveCodeBench. Its licence is unclear, so each user downloads the file and nothing from it is in this repository.
 - **Seven of the 80 hard problems are left out.** Six accept several right answers but are judged against one. One has a wrong answer in its published tests.
+- **A design task.** Kai asked to compare skills on a landing page or a small component. There are ten briefs. A person ranks the pages, because designers often disagree and no program can settle it. The skills to start with are Anthropic’s `frontend-design` and `impeccable`.
+- **Whole pages cost too much, so there are heroes.** Kai's first design run made 6 of 9 pages and stopped at its $1 limit. About 60% of the money went on thinking. Kai asked for something smaller, so a second design task asks for the first screen only, and the settings can now ask the model to think less. The unfinished run is kept and can still go on.
+- **The app came early.** Kai wanted to start comparisons from the browser. It sets up, starts, stops and resumes a comparison, asks for a higher limit, and opens the ranking and the results. It shares its steps and its saved runs with the command line.
+- **Heroes are not as cheap as guessed.** Nine cost $1.01 with low thinking. The guess was $0.20 to $0.55.
+- **All pages were redesigned.** Kai asked for less clutter and a clearer order. Each page now starts with its one answer and the next button. The first skill, the second skill and no skill stand in the same order everywhere, and details are folded. [The design document](../DESIGN.md) has the rules.
+- **The finished pages can be opened.** Kai asked how to see them. After the reveal, the results page links to each page live, without internet access.
+- **The sandbox can have a browser.** Only the design task uses it. It takes about 1 GB, not the few hundred MB that Claude first guessed.
+- **Skills that ask questions.** Kai asked what happens when a skill wants an answer. The agent would have stopped with nothing done. It is now told that nobody can answer, and gets one reply if it stops anyway. `impeccable` is likely to need it, because its instructions tell it to interview the user first.
 - **The scoring missed right findings.** The page first said 16.2 of 18. Two bugs can share a spot in the code, and the script credited both findings to one bug. It now gives the same result as reading the findings by hand.
 - **The difficulty check is no longer thrown away.** `--no-skill-only` does the five no-skill reviews first, and the full comparison reuses them. That saves five reviews, but they run at another time than the rest.
 

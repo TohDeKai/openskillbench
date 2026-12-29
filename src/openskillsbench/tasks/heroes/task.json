@@ -1,0 +1,15 @@
+{
+  "title": "Heroes, the first screen of a web page",
+  "briefs": [
+    {"id": "bakery", "kind": "hero", "title": "Aldergate Bread, a neighbourhood bakery"},
+    {"id": "ferry", "kind": "hero", "title": "Skerry Line, a ferry to two small islands"},
+    {"id": "house-kitty", "kind": "hero", "title": "Housekitty, an app for shared house costs"},
+    {"id": "soil-day", "kind": "hero", "title": "Topsoil 2027, a one-day conference for growers"},
+    {"id": "violin-repair", "kind": "hero", "title": "Marlowe & Finch, a violin repair workshop"},
+    {"id": "evening-school", "kind": "hero", "title": "Kiln Street, an evening school for ceramics"},
+    {"id": "tide-clock", "kind": "hero", "title": "Neap, a wall clock for the tide"},
+    {"id": "cargo-bikes", "kind": "hero", "title": "Pannier Post, bicycle deliveries for local shops"},
+    {"id": "map-museum", "kind": "hero", "title": "The Fold, a small museum of maps"},
+    {"id": "rota", "kind": "hero", "title": "Tillbook, staff rotas for small restaurants"}
+  ]
+}

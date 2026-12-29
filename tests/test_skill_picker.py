@@ -1,0 +1,186 @@
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from openskillsbench import sandbox
+from openskillsbench.app import form
+from openskillsbench.app.form import DEEPSEEK
+from openskillsbench.app.form_page import form_page
+from openskillsbench.app.layout import Frame
+from openskillsbench.app.library import InstalledSkill
+from openskillsbench.docker import pack
+
+FIELD, OTHER = "#skill_a", "#skill_b"
+NAMES = (
+    "<i>slanted</i> (Codex)",
+    "careful (Claude Code)",
+    "code-review (ecc plugin)",
+    *(f"filler-{number:02} (pack plugin)" for number in range(30)),
+    "review-agent (Codex)",
+    "security-review (ecc plugin)",
+)
+USES = {
+    "browse": [["click", FIELD], ["click", "review-agent"], ["click", FIELD]],
+    "search": [["click", FIELD], ["type", "review"], ["type", " ecc"], ["press", "Enter"]],
+    "replace": [["click", OTHER], ["type", "sec"], ["press", "Tab"]],
+    "arrows": [
+        ["click", FIELD],
+        *([["press", "ArrowDown"]] * 20),
+        ["press", "Enter"],
+        ["press", "Enter"],
+    ],
+    "around": [["click", FIELD], ["type", "review"], ["press", "ArrowUp"], ["press", "ArrowDown"]],
+    "escape": [["click", OTHER], ["type", "sec"], ["press", "Escape"]],
+    "nothing": [["click", OTHER], ["type", "zzz"], ["press", "Enter"], ["click", "h1"]],
+    "named": [["click", FIELD], ["type", "Security-Review"], ["click", "h1"]],
+    "folder": [["click", FIELD], ["type", "~/skills/mine"], ["press", "Enter"]],
+    "left folder": [["click", FIELD], ["type", "~/skills/mine"], ["click", "h1"]],
+    "emptied": [["click", OTHER], ["press", "Backspace"], ["click", "h1"]],
+    "button": [["click", f"{FIELD}+button"], ["click", f"{FIELD}+button"]],
+    "tab": [["click", "h1"], ["press", "Tab"]],
+    "folds": [
+        ["click", "h1"],
+        ["click", ".choice:has(:checked) .fold summary"],
+        ["click", ".tick:has(:checked)"],
+        ["click", ".extra summary"],
+        ["click", "#per_review"],
+        ["type", "1"],
+    ],
+}
+Seen = dict[str, list[dict[str, Any]]]
+
+
+def page(skills: tuple[str, ...]) -> str:
+    offer = form.make_offer([InstalledSkill(it, Path("/skills") / it) for it in skills], [DEEPSEEK])
+    values = {**form.first_values(offer), "skill_b": ["careful (Claude Code)"]}
+    return form_page(Frame("/", "abc"), offer, values, lambda model: "")
+
+
+@pytest.fixture(scope="module")
+def seen(tmp_path_factory: pytest.TempPathFactory) -> Seen:
+    folder = tmp_path_factory.mktemp("form")
+    (folder / "form.html").write_text(page(NAMES))
+    (folder / "uses.json").write_text(json.dumps(USES))
+    (folder / "probe.mjs").write_text((Path(__file__).parent / "form_probe.mjs").read_text())
+    use = 'node form/probe.mjs "$PWD/form/form.html" form/uses.json'
+    command = f"cd $(mktemp -d) && tar -xf - && {use}"
+    options = ("run", "--rm", "--interactive", *sandbox.HARDENING, "--network", "none")
+    done = subprocess.run(
+        ("docker", *options, sandbox.ensure_image(browser=True), "sh", "-c", command),
+        input=pack(folder, "form"),
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr.decode()
+    loaded: Seen = json.loads(done.stdout)
+    return loaded
+
+
+@pytest.mark.docker
+def test_a_click_shows_every_skill_and_a_second_click_chooses_one(seen: Seen) -> None:
+    opened, chosen, again = seen["browse"]
+    assert opened["open"] == "skill_a"
+    assert len(opened["options"]) == len(NAMES)
+    assert opened["options"][1] == "careful Claude Code"
+    assert opened["listInView"]
+    assert (chosen["open"], chosen["a"]) == (None, "review-agent (Codex)")
+    # A filled field still shows everything, at the skill that is chosen.
+    assert len(again["options"]) == len(NAMES)
+    assert again["chosen"] == again["on"] == "review-agent Codex"
+    assert again["inView"]
+
+
+@pytest.mark.docker
+def test_typing_searches_names_and_places(seen: Seen) -> None:
+    _, one_word, two_words, chosen = seen["search"]
+    assert one_word["options"] == [
+        "review-agent Codex",
+        "code-review ecc plugin",
+        "security-review ecc plugin",
+    ]
+    assert one_word["said"] == f"3 of {len(NAMES)} skills"
+    assert two_words["options"] == ["code-review ecc plugin", "security-review ecc plugin"]
+    assert two_words["on"] == "code-review ecc plugin"
+    assert (chosen["a"], chosen["open"]) == ("code-review (ecc plugin)", None)
+    # Enter chose a skill. It did not send the form.
+    assert chosen["sent"] == 0
+
+
+@pytest.mark.docker
+def test_typing_replaces_the_old_skill_and_tab_takes_the_first_match(seen: Seen) -> None:
+    _, typed, left = seen["replace"]
+    assert typed["options"] == ["security-review ecc plugin"]
+    assert left["b"] == "security-review (ecc plugin)"
+    assert left["open"] is None and left["focus"] != "skill_b"
+
+
+@pytest.mark.docker
+def test_the_arrow_keys_move_through_the_list_and_keep_it_in_view(seen: Seen) -> None:
+    *moves, chosen, sent = seen["arrows"]
+    assert moves[1]["on"].startswith("<i>slanted</i>")
+    assert moves[-1]["on"] == "filler-16 pack plugin"
+    assert all(move["inView"] for move in moves)
+    assert (chosen["a"], chosen["sent"]) == ("filler-16 (pack plugin)", 0)
+    # With the list closed, Enter sends the form as in any other field.
+    assert sent["sent"] == 1
+
+    _, _, up, down = seen["around"]
+    assert (up["on"], down["on"]) == ("security-review ecc plugin", "review-agent Codex")
+
+
+@pytest.mark.docker
+def test_leaving_without_a_choice_keeps_the_old_skill(seen: Seen) -> None:
+    escaped = seen["escape"][-1]
+    assert (escaped["open"], escaped["b"]) == (None, "careful (Claude Code)")
+    _, typed, entered, left = seen["nothing"]
+    assert typed["options"] == []
+    assert "No skill matches" in typed["said"]
+    assert entered["sent"] == 0
+    assert (left["open"], left["b"]) == (None, "careful (Claude Code)")
+
+
+@pytest.mark.docker
+def test_a_full_name_or_a_folder_counts_without_a_choice(seen: Seen) -> None:
+    assert seen["named"][-1]["a"] == "security-review (ecc plugin)"
+    _, typed, chosen = seen["folder"]
+    assert typed["options"] == ["Use this folder ~/skills/mine"]
+    assert (chosen["a"], chosen["sent"]) == ("~/skills/mine", 0)
+    assert seen["left folder"][-1]["a"] == "~/skills/mine"
+    assert seen["emptied"][-1]["b"] == ""
+
+
+@pytest.mark.docker
+def test_the_arrow_button_opens_and_closes_and_tab_only_visits(seen: Seen) -> None:
+    opened, closed = seen["button"]
+    assert (opened["open"], opened["focus"]) == ("skill_a", "skill_a")
+    assert closed["open"] is None
+    visited = seen["tab"][-1]
+    assert (visited["open"], visited["focus"]) == (None, "skill_a")
+
+
+@pytest.mark.docker
+def test_the_name_of_a_skill_is_never_read_as_part_of_the_page(seen: Seen) -> None:
+    assert seen["browse"][0]["options"][0] == "<i>slanted</i> Codex"
+    assert seen["browse"][0]["bold"] == 0
+
+
+@pytest.mark.docker
+def test_a_folded_part_says_what_is_in_it_and_keeps_up_with_changes(seen: Seen) -> None:
+    briefs, extra = seen["folds"][0]["folds"]
+    assert briefs.startswith("3 of 10. Aldergate Bread, ")
+    assert extra == "Repeats: 1. Thinking: Low. Each try: up to $0.50 and 15 minutes."
+
+    briefs, extra = seen["folds"][-1]["folds"]
+    assert briefs.startswith("2 of 10. ") and "Aldergate Bread" not in briefs
+    assert "up to $0.50 and" not in extra
+
+
+def test_the_fields_still_suggest_skills_without_the_script() -> None:
+    shown = page(NAMES)
+    assert shown.count('list="installed"') == 2
+    assert '<option value="review-agent (Codex)">' in shown
+    assert "<i>slanted" not in shown

@@ -10,6 +10,7 @@ from test_runs import (
     carry_out,
     done,
     finding,
+    forget_the_reply,
     make_order,
     make_task,
     make_work,
@@ -50,9 +51,11 @@ def test_the_page_gives_the_answer_then_the_evidence_in_order(tmp_path: Path) ->
     assert "Bug number 1" in page
     headings = re.findall(r"<h2[^>]*>(.*?)</h2>", page)
     assert headings == [
-        "The answer",
+        "careful",
+        "quick",
+        "No skill",
+        "Which bugs were found",
         "The numbers",
-        "Which bugs each setup found",
         "Findings to check by hand",
         "Every review",
         "How to read this",
@@ -61,6 +64,26 @@ def test_the_page_gives_the_answer_then_the_evidence_in_order(tmp_path: Path) ->
     assert page.count("More bugs") == 2
     assert page.count("Too close to call") == 1
     assert "2 of 2" in text_of(page)
+
+
+def test_the_answer_shows_each_setup_with_its_cost_and_the_no_skill_result(tmp_path: Path) -> None:
+    good = review_with(finding(1), finding(2), finding(3))
+    text = text_of(page_of(finish(tmp_path, {"a": good}), tmp_path))
+
+    answer = text.split("Which bugs were found")[0]
+    assert "careful 3.0 of 6 bugs found" in answer
+    assert "No skill 0.0 of 6 bugs found" in answer
+    assert "$0.10 per review" in answer
+    assert "More bugs Against no skill: 3.0 bugs against 0.0" in answer
+    assert "careful against quick 3.0 bugs against 0.0 More bugs" in answer
+
+
+def test_a_setup_without_reviews_shows_no_count(tmp_path: Path) -> None:
+    run = start(tmp_path, make_order(tmp_path))
+
+    text = text_of(page_of(run, tmp_path))
+
+    assert "0 of 0" not in text.split("How to read this")[0]
 
 
 def test_untrusted_text_cannot_become_part_of_the_page(tmp_path: Path) -> None:
@@ -78,7 +101,9 @@ def test_the_page_needs_nothing_from_outside(tmp_path: Path) -> None:
     page = page_of(finish(tmp_path, {}), tmp_path)
 
     assert "default-src 'none'; style-src 'unsafe-inline'" in page
-    assert not re.search(r"<(script|link|img|iframe)|url\(|@import|\b(src|href)=", page)
+    assert not re.search(r"<(script|link|img|iframe)|@import|\b(src|href)=", page)
+    assert set(re.findall(r"url\(([^,]+),", page)) == {"data:font/otf;base64"}
+    assert "font-src data:" in page
 
 
 @pytest.mark.parametrize("stand_in", [True, False])
@@ -95,7 +120,7 @@ def test_a_task_that_is_still_being_measured_gives_no_answer_about_skills(tmp_pa
     text = text_of(write_results(finish(tmp_path, {}), measured, KEY).read_text())
 
     assert f"This task still holds {len(measured.bugs)} bugs" in text
-    assert "The answer" not in text
+    assert "against" not in text.split("Which bugs were found")[0]
 
 
 def test_an_unfinished_run_draws_no_conclusion(tmp_path: Path) -> None:
@@ -184,3 +209,46 @@ def test_the_simulation_figure_is_given_only_for_five_runs(tmp_path: Path) -> No
 
     assert "about 3%" not in page_of(two, tmp_path)
     assert "about 3%" in page_of(five, tmp_path)
+
+
+def test_the_page_counts_the_reviews_that_had_to_be_told_to_go_on(tmp_path: Path) -> None:
+    run = finish(tmp_path, {"b": done(told_to_go_on=True)})
+
+    text = text_of(page_of(run, tmp_path))
+
+    assert "Reviews where it had to be told to go on 0 of 2 2 of 2 0 of 2" in text
+    assert text.count("Told to go on") == 2
+    assert "it is told once that nobody can answer" in text
+    data = json.loads((run.folder / "results.json").read_text())
+    assert [setup["runs_told_to_go_on"] for setup in data["setups"]] == [0, 0, 2]
+    assert sum(review["told_to_go_on"] for review in data["reviews"]) == 2
+
+
+def test_a_run_from_before_there_was_a_reply_claims_nothing_about_it(tmp_path: Path) -> None:
+    run = finish(tmp_path, {})
+    forget_the_reply(run)
+
+    text = text_of(page_of(run, tmp_path))
+
+    assert "Reviews where it had to be told to go on – – –" in text
+    assert "it is told once" not in text
+
+
+def test_the_page_says_how_much_the_model_was_set_to_think(tmp_path: Path) -> None:
+    order = make_order(tmp_path)
+    less = replace(order.settings, model=replace(order.settings.model, thinking="low"))
+    run = start(tmp_path, replace(order, settings=less))
+    carry_out(run, Reviewer())
+
+    text = text_of(page_of(run, tmp_path))
+
+    assert "Model flash, low thinking Finished" in text
+    assert "asked to think at the level “low” in every setup" in text
+    assert json.loads((run.folder / "results.json").read_text())["model"]["thinking"] == "low"
+
+
+def test_without_that_setting_the_page_claims_nothing_about_thinking(tmp_path: Path) -> None:
+    text = text_of(page_of(finish(tmp_path, {}), tmp_path))
+
+    assert "Model flash Finished" in text
+    assert "thinking" not in text

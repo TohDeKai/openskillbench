@@ -2,6 +2,8 @@ import json
 import multiprocessing
 import socket
 import subprocess
+import threading
+import time
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -31,6 +33,7 @@ from openskillsbench.model import (
     Prices,
     ReviewRequest,
     Skill,
+    Stopped,
     Task,
     UserError,
 )
@@ -223,6 +226,58 @@ def test_each_setup_sees_only_its_own_skill(review: ReviewRequest, tmp_path: Pat
     ]
 
 
+def spoken(attempt: Attempt) -> list[str]:
+    """What the agent said last, each time it stopped."""
+    events = [json.loads(line) for line in attempt.transcript.splitlines()]
+    return [event["result"] for event in events if event["type"] == "result"]
+
+
+@pytest.fixture
+def asking(review: ReviewRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ReviewRequest:
+    """A review where the model stops with a question before it does anything."""
+    monkeypatch.setattr(standin, "ASK_RATE", 1.0)
+    return replace(review, skill=write_skill(tmp_path, "alpha-review"))
+
+
+def test_an_agent_that_stops_with_a_question_is_told_once_to_go_on(asking: ReviewRequest) -> None:
+    calls: list[Call] = []
+
+    attempt = sandbox.run_review(asking, calls.append)
+
+    assert attempt.outcome is Outcome.FINISHED, attempt.detail
+    assert attempt.told_to_go_on
+    assert spoken(attempt) == [standin.QUESTION, "The review is in findings.json."]
+    assert attempt.answer is not None
+    assert len(calls) == 4
+    assert all(call.has_skill for call in calls)
+
+
+def test_an_agent_that_keeps_asking_gets_no_second_reply(
+    asking: ReviewRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(standin, "_was_told", lambda request: False)
+    # A file that is there from the start is no answer until the agent has changed it.
+    (asking.workspace / "findings.json").write_text("to do\n")
+
+    attempt = sandbox.run_review(asking, ignore)
+
+    assert (attempt.outcome, attempt.told_to_go_on) == (Outcome.FINISHED, True)
+    assert spoken(attempt) == [standin.QUESTION] * 2
+    assert attempt.answer == "to do\n"
+
+
+def test_what_follows_the_reply_comes_out_of_the_same_spending_limit(
+    asking: ReviewRequest,
+) -> None:
+    calls: list[Call] = []
+    request = replace(asking, budget_usd=0.06)
+
+    attempt = sandbox.run_review(request, calls.append)
+
+    assert (attempt.outcome, attempt.told_to_go_on) == (Outcome.SPENDING_LIMIT, True)
+    assert 0 < sum(call.cost_usd for call in calls) <= request.budget_usd
+
+
 @pytest.mark.parametrize("name", ["code-review", "dataviz", "compact"])
 def test_a_skill_with_the_name_of_something_built_in_is_loaded(
     review: ReviewRequest, tmp_path: Path, name: str
@@ -249,6 +304,7 @@ def test_a_review_that_never_asks_the_model_is_an_error(
     assert attempt.outcome is Outcome.ERROR
     assert "never asked the model" in attempt.detail
     assert "can only be invoked by Claude" in attempt.detail
+    assert not attempt.told_to_go_on
 
 
 def test_the_key_is_in_nothing_a_review_leaves_or_shows(review: ReviewRequest) -> None:
@@ -264,6 +320,7 @@ def test_the_key_is_in_nothing_a_review_leaves_or_shows(review: ReviewRequest) -
     assert attempt.answer is not None
     assert "ANTHROPIC_AUTH_TOKEN" in shown[-1]
     assert '"event": "call"' in shown[-1]
+    assert not attempt.told_to_go_on
     everything = "".join(shown) + attempt.transcript.decode() + attempt.answer + attempt.detail
     assert review.key not in everything
 
@@ -438,3 +495,43 @@ def test_missing_docker_and_stopped_docker_are_told_apart(monkeypatch: pytest.Mo
     monkeypatch.setenv("PATH", "")
     with pytest.raises(UserError, match="not installed"):
         sandbox.check_docker()
+
+
+@pytest.mark.parametrize("own", ["", "effort: max\n"])
+def test_every_call_thinks_as_much_as_was_set_whatever_the_skill_says(
+    review: ReviewRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own: str
+) -> None:
+    asked: list[object] = []
+    plan = standin._Provider.review
+
+    def note(provider: standin._Provider, request: dict[str, Any]) -> standin._Review:
+        asked.append(request.get("output_config"))
+        return plan(provider, request)
+
+    monkeypatch.setattr(standin._Provider, "review", note)
+    skill = write_skill(tmp_path, "eager")
+    path = skill.folder / "SKILL.md"
+    path.write_text(path.read_text().replace("name: eager\n", f"name: eager\n{own}"))
+    model = replace(review.model, name="some-unknown-model", thinking="low")
+
+    attempt = sandbox.run_review(
+        replace(review, skill=check_skill(skill.folder), model=model), ignore
+    )
+
+    assert attempt.outcome is Outcome.FINISHED, attempt.detail
+    assert len(asked) >= 3
+    assert all(given == {"effort": "low"} for given in asked), asked
+
+
+def test_a_try_can_be_stopped_from_another_thread_and_leaves_nothing_behind(
+    review: ReviewRequest,
+) -> None:
+    stop = threading.Event()
+    asked = time.monotonic() + 4
+    threading.Timer(4, stop.set).start()
+
+    with pytest.raises(Stopped):
+        sandbox._run(review, ignore, ("sleep", "100"), stop)
+
+    assert time.monotonic() - asked < 20
+    assert not left_behind(review.run_id)

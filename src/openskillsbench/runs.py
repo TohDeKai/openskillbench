@@ -6,7 +6,6 @@ import json
 import os
 import random
 import re
-import shlex
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -15,11 +14,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from openskillsbench import alone, to_type
 from openskillsbench.model import (
     AnyTask,
     Assignment,
     Attempt,
+    BriefSet,
     Call,
+    LimitError,
     Limits,
     Model,
     Outcome,
@@ -74,6 +76,8 @@ class SavedReview:
     outcome: Outcome
     seconds: float
     folder: Path
+    # Not known for reviews from before there was a reply.
+    told_to_go_on: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,26 +89,37 @@ class Work:
 
 
 def identity(order: Order) -> str:
+    model = order.settings.model
     facts = [
         *(setup.skill.fingerprint for setup in order.setups if setup.skill),
         order.task.fingerprint,
-        order.settings.model.name,
-        order.settings.model.address,
+        model.name,
+        model.address,
         order.settings.runs,
         order.claude_code,
         order.stand_in,
+        alone.NOBODY,
+        alone.reply(""),
+        # Left out when it is not set, so that older runs can still go on.
+        *([f"thinking: {model.thinking}"] if model.thinking else ()),
     ]
     return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
 
 
 def make_plan(order: Order) -> tuple[PlannedReview, ...]:
     runs = range(1, order.settings.runs + 1)
-    problems = [""]
-    if isinstance(order.task, ProblemSet):
-        problems = [problem.id for problem in order.task.problems]
-    each = [(setup.id, run, name) for name in problems for setup in order.setups for run in runs]
+    parts = _parts(order.task)
+    each = [(setup.id, run, name) for name in parts for setup in order.setups for run in runs]
     random.Random(identity(order)).shuffle(each)  # noqa: S311
     return tuple(PlannedReview(number, *what) for number, what in enumerate(each, start=1))
+
+
+def _parts(task: AnyTask) -> tuple[str, ...]:
+    if isinstance(task, ProblemSet):
+        return tuple(problem.id for problem in task.problems)
+    if isinstance(task, BriefSet):
+        return tuple(brief.id for brief in task.briefs)
+    return ("",)
 
 
 def write_file(path: Path, data: bytes, key: str | None) -> None:
@@ -239,7 +254,8 @@ def _do_review(run: Run, planned: PlannedReview, work: Work) -> SavedReview:
     raise UserError(
         f"Number {planned.number} failed {TRIES} times, so the run stopped. "
         f"{shown or 'No reason was given.'} "
-        "What is finished is saved. Run the same command to go on."
+        "What is finished is saved.",
+        "Run the same command to go on.",
     )
 
 
@@ -258,13 +274,14 @@ def _attempt(run: Run, planned: PlannedReview, work: Work, budget: float, folder
         run_id=run.id,
         review_id=planned.id,
         workspace=given.workspace,
-        prompt=given.prompt,
+        prompt=alone.with_notice(given.prompt),
         answer_file=given.answer_file,
         skill=setup.skill,
         model=work.model,
         key=work.key,
         budget_usd=budget,
         minutes=run.settings.limits.review_minutes,
+        needs_browser=given.needs_browser,
     )
     attempt = work.run_review(request, on_call)
     write_file(folder / "transcript.jsonl", attempt.transcript, work.key)
@@ -282,25 +299,29 @@ def _save_review(
         "outcome": attempt.outcome,
         "seconds": attempt.seconds,
         "attempt": folder.name,
+        "told_to_go_on": attempt.told_to_go_on,
     }
     write_file(_review_folder(run, planned) / "review.json", _json(record), key)
-    return SavedReview(planned, attempt.outcome, attempt.seconds, folder)
+    return SavedReview(planned, attempt.outcome, attempt.seconds, folder, attempt.told_to_go_on)
 
 
 def _total_limit_reached(run: Run) -> UserError:
-    return UserError(
+    return LimitError(
+        "total",
         f"The total spending limit of ${run.settings.limits.total_usd:.2f} is reached, with "
-        f"{len(saved_reviews(run))} finished. To go on, raise `total` under [limits] in your "
+        f"{len(saved_reviews(run))} finished.",
+        "To go on, raise `total` under [limits] in your "
         "settings file and run the same command again. What is finished is not repeated. "
-        f"To see the results so far: openskillsbench report {shlex.quote(str(run.folder))}"
+        f"To see the results so far: {to_type('report', str(run.folder))}",
     )
 
 
 def _review_limit_too_low(run: Run) -> UserError:
-    return UserError(
+    return LimitError(
+        "per_review",
         f"The limit of ${run.settings.limits.review_usd:g} for each one is too low for even one "
-        "call to this model, so nothing could be done. Raise `per_review` under [limits] in "
-        "your settings file and run the same command again."
+        "call to this model, so nothing could be done.",
+        "Raise `per_review` under [limits] in your settings file and run the same command again.",
     )
 
 
@@ -360,9 +381,12 @@ def _load_review(folder: Path, planned: PlannedReview) -> SavedReview | None:
         if not re.fullmatch(r"attempt-\d+", data["attempt"]):
             raise ValueError
         outcome, seconds = Outcome(data["outcome"]), float(data["seconds"])
+        told = data.get("told_to_go_on")
+        if not isinstance(told, bool | None):
+            raise ValueError
     except (ValueError, KeyError, TypeError) as error:
         raise UserError(f"{file} is damaged. Delete it to run that review again.") from error
-    return SavedReview(planned, outcome, seconds, folder / data["attempt"])
+    return SavedReview(planned, outcome, seconds, folder / data["attempt"], told)
 
 
 def _json(data: object) -> bytes:

@@ -1,0 +1,67 @@
+/* The fonts in the sandbox. A page that is opened live gets the same files. */
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;src:url("Inter-roman.var.ttf")}
+@font-face{font-family:"Inter";font-style:italic;font-weight:100 900;src:url("Inter-italic.var.ttf")}
+@font-face{font-family:"Inter Display";font-style:normal;font-weight:100 900;src:url("InterDisplay-roman.var.ttf")}
+@font-face{font-family:"Inter Display";font-style:italic;font-weight:100 900;src:url("InterDisplay-italic.var.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:200;src:url("Manrope-ExtraLight.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:300;src:url("Manrope-Light.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:400;src:url("Manrope-Regular.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:500;src:url("Manrope-Medium.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:600;src:url("Manrope-SemiBold.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:700;src:url("Manrope-Bold.ttf")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:800;src:url("Manrope-ExtraBold.ttf")}
+@font-face{font-family:"Karla";font-style:normal;font-weight:200;src:url("Karla-ExtraLight.otf")}
+@font-face{font-family:"Karla";font-style:italic;font-weight:200;src:url("Karla-ExtraLightItalic.otf")}
+@font-face{font-family:"Karla";font-style:normal;font-weight:300;src:url("Karla-Light.otf")}
+@font-face{font-family:"Karla";font-style:italic;font-weight:300;src:url("Karla-LightItalic.otf")}
+@font-face{font-family:"Karla";font-style:normal;font-weight:400;src:url("Karla-Regular.otf")}
+@font-face{font-family:"Karla";font-style:italic;font-weight:400;src:url("Karla-Italic.otf")}
+@font-face{font-family:"Karla";font-style:normal;font-weight:500;src:url("Karla-Medium.otf")}
+@font-face{font-family:"Karla";font-style:italic;font-weight:500;src:url("Karla-MediumItalic.otf")}
+@font-face{font-family:"Karla";font-style:normal;font-weight:700;src:url("Karla-Bold.otf")}
+@font-face{font-family:"Karla";font-style:italic;font-weight:700;src:url("Karla-BoldItalic.otf")}
+@font-face{font-family:"Karla";font-style:normal;font-weight:800;src:url("Karla-ExtraBold.otf")}
+@font-face{font-family:"Karla";font-style:italic;font-weight:800;src:url("Karla-ExtraBoldItalic.otf")}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("EBGaramond12-Regular.otf")}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("EBGaramond12-Italic.otf")}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("EBGaramond12-Bold.otf")}
+@font-face{font-family:"Vollkorn";font-style:normal;font-weight:400;src:url("Vollkorn-Regular.ttf")}
+@font-face{font-family:"Vollkorn";font-style:italic;font-weight:400;src:url("Vollkorn-Italic.ttf")}
+@font-face{font-family:"Vollkorn";font-style:normal;font-weight:500;src:url("Vollkorn-Medium.ttf")}
+@font-face{font-family:"Vollkorn";font-style:italic;font-weight:500;src:url("Vollkorn-MediumItalic.ttf")}
+@font-face{font-family:"Vollkorn";font-style:normal;font-weight:600;src:url("Vollkorn-SemiBold.ttf")}
+@font-face{font-family:"Vollkorn";font-style:italic;font-weight:600;src:url("Vollkorn-SemiBoldItalic.ttf")}
+@font-face{font-family:"Vollkorn";font-style:normal;font-weight:700;src:url("Vollkorn-Bold.ttf")}
+@font-face{font-family:"Vollkorn";font-style:italic;font-weight:700;src:url("Vollkorn-BoldItalic.ttf")}
+@font-face{font-family:"Vollkorn";font-style:normal;font-weight:800;src:url("Vollkorn-ExtraBold.ttf")}
+@font-face{font-family:"Vollkorn";font-style:italic;font-weight:800;src:url("Vollkorn-ExtraBoldItalic.ttf")}
+@font-face{font-family:"Vollkorn";font-style:normal;font-weight:900;src:url("Vollkorn-Black.ttf")}
+@font-face{font-family:"Vollkorn";font-style:italic;font-weight:900;src:url("Vollkorn-BlackItalic.ttf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:200;src:url("LeagueSpartan-ExtraLight.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:300;src:url("LeagueSpartan-Light.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:400;src:url("LeagueSpartan-Regular.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:500;src:url("LeagueSpartan-Medium.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:600;src:url("LeagueSpartan-SemiBold.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:700;src:url("LeagueSpartan-Bold.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:800;src:url("LeagueSpartan-ExtraBold.otf")}
+@font-face{font-family:"League Spartan";font-style:normal;font-weight:900;src:url("LeagueSpartan-Black.otf")}
+@font-face{font-family:"Bebas Neue";font-style:normal;font-weight:100;src:url("BebasNeue-Thin.otf")}
+@font-face{font-family:"Bebas Neue";font-style:normal;font-weight:300;src:url("BebasNeue-Light.otf")}
+@font-face{font-family:"Bebas Neue";font-style:normal;font-weight:400;src:url("BebasNeue-Regular.otf")}
+@font-face{font-family:"Bebas Neue";font-style:normal;font-weight:700;src:url("BebasNeue-Bold.otf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:100;src:url("JetBrainsMono-Thin.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:100;src:url("JetBrainsMono-ThinItalic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:200;src:url("JetBrainsMono-ExtraLight.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:200;src:url("JetBrainsMono-ExtraLightItalic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:300;src:url("JetBrainsMono-Light.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:300;src:url("JetBrainsMono-LightItalic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;src:url("JetBrainsMono-Regular.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:400;src:url("JetBrainsMono-Italic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:500;src:url("JetBrainsMono-Medium.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:500;src:url("JetBrainsMono-MediumItalic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:600;src:url("JetBrainsMono-SemiBold.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:600;src:url("JetBrainsMono-SemiBoldItalic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:700;src:url("JetBrainsMono-Bold.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:700;src:url("JetBrainsMono-BoldItalic.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:800;src:url("JetBrainsMono-ExtraBold.ttf")}
+@font-face{font-family:"JetBrains Mono";font-style:italic;font-weight:800;src:url("JetBrainsMono-ExtraBoldItalic.ttf")}

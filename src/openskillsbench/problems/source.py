@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from openskillsbench import to_type
 from openskillsbench.model import UserError
 
 DOWNLOAD_SECONDS = 60
@@ -39,14 +40,14 @@ def read_source(source: Source, task_id: str) -> bytes:
     except FileNotFoundError:
         raise UserError(
             f"The problems are not on this computer yet. Get them with this command "
-            f"({source.megabytes}, free):\n  openskillsbench download {task_id}"
+            f"({source.megabytes}, free):\n  {to_type('download', task_id)}"
         ) from None
     except OSError as error:
         raise UserError(f"{source.file} cannot be read: {error.strerror}.") from error
     if hashlib.sha256(data).hexdigest() != source.sha256:
         raise UserError(
             f"{source.file} is not the file this task was made for. Delete it, then run:\n"
-            f"  openskillsbench download {task_id}"
+            f"  {to_type('download', task_id)}"
         )
     return data
 

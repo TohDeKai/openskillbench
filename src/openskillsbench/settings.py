@@ -5,14 +5,23 @@ import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 from urllib.parse import urlsplit
 
-from openskillsbench.model import KeyHeader, Limits, Model, Prices, Settings, UserError
+from openskillsbench.model import (
+    KeyHeader,
+    Limits,
+    Model,
+    Prices,
+    Settings,
+    Thinking,
+    UserError,
+)
 
 VARIABLE_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "host.docker.internal")
 KEY_HEADERS: Mapping[str, KeyHeader] = {"x-api-key": "x-api-key", "bearer": "bearer"}
+THINKING: tuple[Thinking, ...] = get_args(Thinking)
 
 
 def load_settings(path: Path) -> Settings:
@@ -25,23 +34,25 @@ def load_settings(path: Path) -> Settings:
     except tomllib.TOMLDecodeError as error:
         raise UserError(f"{path} is not valid TOML: {error}.") from None
     try:
-        return _settings(raw, path.parent)
+        return parse_settings(raw, path.parent)
     except UserError as error:
         raise UserError(f"{path}: {error}") from None
 
 
-def _settings(raw: dict[str, Any], folder: Path) -> Settings:
-    top = _Table(raw, "", ("skills", "runs", "task", "problems", "model", "prices", "limits"))
+def parse_settings(raw: dict[str, Any], folder: Path) -> Settings:
+    """Check settings from a file or a form. The folder is where the skills are looked for."""
+    known = ("skills", "runs", "task", "problems", "briefs", "model", "prices", "limits")
+    top = _Table(raw, "", known)
     return Settings(
         skills=_skills(top.take("skills"), folder),
         model=_model(
-            top.table("model", ("address", "name", "key", "send_key_as")),
+            top.table("model", ("address", "name", "key", "send_key_as", "thinking")),
             _prices(top.table("prices", ("input", "cache_write", "cache_read", "output"))),
         ),
         limits=_limits(top.table("limits", ("total", "per_review", "minutes"))),
         runs=_runs(top.take("runs")),
         task=top.text("task"),
-        problems=_problems(top.take("problems", [])),
+        problems=_chosen(top),
     )
 
 
@@ -98,11 +109,19 @@ def _runs(value: Any) -> int:
     return value
 
 
-def _problems(value: Any) -> tuple[str, ...]:
+def _chosen(top: _Table) -> tuple[str, ...]:
+    problems, briefs = _names(top, "problem"), _names(top, "brief")
+    if problems and briefs:
+        raise UserError("Use problems or briefs, not both. A task has only one of them.")
+    return problems or briefs
+
+
+def _names(top: _Table, part: str) -> tuple[str, ...]:
+    value = top.take(f"{part}s", [])
     if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
-        raise UserError("problems must be a list of problem names in quotes.")
+        raise UserError(f"{part}s must be a list of {part} names in quotes.")
     if len(set(value)) != len(value):
-        raise UserError("problems names the same problem twice.")
+        raise UserError(f"{part}s names the same {part} twice.")
     return tuple(value)
 
 
@@ -119,12 +138,22 @@ def _model(table: _Table, prices: Prices) -> Model:
     if key_header is None:
         raise UserError(f"model.send_key_as must be one of: {', '.join(KEY_HEADERS)}.")
     return Model(
-        address=_address(table.text("address")),
+        address=check_address(table.text("address")),
         name=table.text("name"),
         key_variable=_key_variable(table.text("key")),
         key_header=key_header,
         prices=prices,
+        thinking=_thinking(table.take("thinking", "")),
     )
+
+
+def _thinking(value: Any) -> Thinking | None:
+    if value == "":
+        return None
+    level = next((level for level in THINKING if level == value), None)
+    if level is None:
+        raise UserError(f"model.thinking must be one of: {', '.join(THINKING)}.")
+    return level
 
 
 def _prices(table: _Table) -> Prices:
@@ -146,7 +175,7 @@ def _key_variable(name: str) -> str:
     return name
 
 
-def _address(address: str) -> str:
+def check_address(address: str) -> str:
     try:
         parts = urlsplit(address)
         host, _ = parts.hostname, parts.port

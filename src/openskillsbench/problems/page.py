@@ -3,20 +3,27 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Any
 
 from openskillsbench.model import Judgement, Problem, Result
 from openskillsbench.page import (
+    Lane,
+    Row,
     answer,
     count,
     document,
+    facts,
     figures,
+    fold,
     how_to_read,
+    in_lanes,
+    loaded,
     notice,
+    numbers,
     raw,
-    spent,
+    section,
     table,
     text,
+    told_to_go_on,
 )
 from openskillsbench.problems import TOLD_SECONDS
 from openskillsbench.problems.summary import (
@@ -32,29 +39,21 @@ from openskillsbench.results import Gap, Review, duration, money, warnings
 FEW = 10
 PLENTY = 40
 CALLS = {
-    "more": ("good", "Solved more"),
-    "fewer": ("bad", "Solved fewer"),
-    "too close to call": ("open", "Too close to call"),
+    "more": "Solved more",
+    "fewer": "Solved fewer",
+    "too close to call": "Too close to call",
 }
 
 
 def to_html(page: ProblemComparison) -> str:
-    parts = (_answer, _numbers, _problems, _tries, _how_to_read)
-    return document(page, _intro(page), (part(page) for part in parts))
+    task = f"{page.task.title}, {count(len(page.task.problems), 'problem')}"
+    said = facts(page, task, "tries", _planned(page))
+    parts = (_problems, _numbers, _tries, _how_to_read)
+    return document(page, _answer(page), [said, *(part(page) for part in parts)])
 
 
-def _intro(page: ProblemComparison) -> str:
-    return (
-        f"Task: {text(page.task.title)}, {count(len(page.task.problems), 'problem')}. "
-        f"Model: {text(page.run.settings.model.name)}. "
-        f"{_done(page)}, started {text(page.run.created[:10])}. "
-        f"{spent(page)}, including tries that did not finish."
-    )
-
-
-def _done(page: ProblemComparison) -> str:
-    planned = [planned for planned in page.run.plan if _is_shown(page, planned.setup)]
-    return f"{len(page.reviews)} of {len(planned)} tries done on this run"
+def _planned(page: ProblemComparison) -> int:
+    return sum(_is_shown(page, planned.setup) for planned in page.run.plan)
 
 
 def _is_shown(page: ProblemComparison, setup: str) -> bool:
@@ -63,7 +62,7 @@ def _is_shown(page: ProblemComparison, setup: str) -> bool:
 
 
 def _shown(page: ProblemComparison) -> tuple[ProblemResult, ...]:
-    return tuple(result for result in page.results if _is_shown(page, result.setup.id))
+    return tuple(result for result in in_lanes(page) if _is_shown(page, result.setup.id))
 
 
 def _answer(page: ProblemComparison) -> str:
@@ -74,11 +73,21 @@ def _answer(page: ProblemComparison) -> str:
     if not sentences:
         return notice(
             "Not finished yet",
-            f"{_done(page)}, so there is no conclusion yet. Run the same command again to do the "
-            "rest.",
+            f"{len(page.reviews)} of {_planned(page)} tries are done, so there is no conclusion "
+            "yet. Go on with the comparison to do the rest.",
         )
-    rows = "".join(_call(gap) for gap in gaps(page.results, size, page.runs))
-    return answer(sentences, warnings(page.results, WORDS), rows, "Problems solved")
+    lanes = [
+        Lane(result, f"{result.solved} of {len(result.reviews)}", "solved", "per try")
+        for result in in_lanes(page)
+    ]
+    notes = warnings(page.results, WORDS)
+    return answer(sentences[0], notes, lanes, gaps(page.results, size, page.runs), _call)
+
+
+def _call(gap: Gap[ProblemResult]) -> tuple[str, str]:
+    tries = count(len(gap.first.reviews), "try", "tries")
+    why = f"{gap.first.solved} solved against {gap.second.solved}, of {tries} each"
+    return CALLS[gap.verdict], why
 
 
 def _measured(page: ProblemComparison) -> str:
@@ -93,9 +102,10 @@ def _measured(page: ProblemComparison) -> str:
     if left:
         names = ", ".join(f'"{name}"' for name in left)
         said += (
-            f" The other {len(left)} leave room for a skill to help. {_advice(len(left))}To "
-            "compare skills on them, set runs = 3 in your settings file and put this line above "
-            "[model]:</p>"
+            f" The other {len(left)} {'leaves' if len(left) == 1 else 'leave'} room for a skill to "
+            f"help. {_advice(len(left))}To compare skills on them, type their names under "
+            "“Problems, by name” in the app. With a settings file, set runs = 3 and put this line "
+            "above [model]:</p>"
             f'<p class="copy"><code>problems = [{text(names)}]</code>'
         )
     return notice("Measuring the problems", said)
@@ -109,47 +119,22 @@ def _advice(left: int) -> str:
     return ""
 
 
-def _call(gap: Gap[ProblemResult]) -> str:
-    colour, words = CALLS[gap.verdict]
-    extra = gap.first.solved - gap.second.solved
-    return f"""<li class="row"><p><strong>{text(gap.first.setup.label)}</strong>
-against {text(gap.second.name)}</p>
-<p class="muted">{gap.first.solved} solved against {gap.second.solved},
-of {count(len(gap.first.reviews), "try", "tries")} each</p>
-<p class="big">{f"{extra:+d}" if extra else "0"}</p>
-<p class="call {colour}"><strong>{words}</strong></p></li>"""
-
-
 def _numbers(page: ProblemComparison) -> str:
-    shown = _shown(page)
-    head = ("All tries", *(text(result.setup.label) for result in shown))
-    rows = [
-        (label, *(show(result) if result.reviews else "–" for result in shown))
-        for label, show in _figures()
-    ]
-    return f"""<section aria-labelledby="numbers"><h2 id="numbers">The numbers</h2>
-<div class="panel">{table("Effectiveness and cost for each setup", head, rows, "three")}</div>
-</section>"""
+    return section("numbers", "The numbers", numbers(_shown(page), "All tries", _figures()))
 
 
-def _figures() -> tuple[tuple[str, Any], ...]:
+def _figures() -> tuple[Row[ProblemResult], ...]:
     def per_solved(result: ProblemResult) -> str:
         return "none solved" if result.cost_per_solved is None else money(result.cost_per_solved)
 
-    def loaded(result: ProblemResult) -> str:
-        return f"{result.loaded} of {len(result.reviews)}" if result.setup.skill else "–"
-
     return (
-        (
-            "<b>Effectiveness:</b> solved, out of all tries",
-            lambda r: f'<span class="big">{r.solved}</span> of {len(r.reviews)}',
-        ),
-        ("Tries where the skill loaded", loaded),
-        ("Tries that a limit stopped", lambda r: f"{r.stopped}"),
-        ("<b>Cost</b> per try", lambda r: f'<span class="big">{money(r.cost_usd)}</span>'),
+        ("Cost per try", lambda r: money(r.cost_usd or 0)),
         ("Cost per problem solved", per_solved),
-        ("Time per try", lambda r: duration(r.seconds)),
+        ("Time per try", lambda r: duration(r.seconds or 0)),
         ("Tokens per try", lambda r: f"{r.tokens:,.0f}"),
+        ("Tries where the skill loaded", loaded),
+        ("Tries where it had to be told to go on", told_to_go_on),
+        ("Tries that a limit stopped", lambda r: f"{r.stopped} of {len(r.reviews)}"),
     )
 
 
@@ -163,9 +148,8 @@ def _problems(page: ProblemComparison) -> str:
         )
         for problem in page.task.problems
     ]
-    return f"""<section aria-labelledby="problems"><h2 id="problems">Which problems were solved</h2>
-<div class="panel">{table("Tries that solved each problem", head, rows, "three")}</div>
-</section>"""
+    body = table("Tries that solved each problem", head, rows, "three")
+    return section("problems", "Which problems were solved", body)
 
 
 def _times(result: ProblemResult, problem: Problem) -> str:
@@ -176,9 +160,9 @@ def _times(result: ProblemResult, problem: Problem) -> str:
 def _tries(page: ProblemComparison) -> str:
     titles = {problem.id: problem.title for problem in page.task.problems}
     items = "".join(_try(page, review, titles[review.planned.problem]) for review in page.reviews)
-    return f"""<section aria-labelledby="every"><h2 id="every">Every try</h2>
-<p class="say">In the order they ran. Open one to see how its program did.</p>
-<div class="rows">{items or '<p class="panel">No try is finished yet.</p>'}</div></section>"""
+    hint = f"{count(len(page.reviews), 'try', 'tries')}, with what each program did"
+    body = f"""<div class="rows">{items or "<p>No try is finished yet.</p>"}</div>"""
+    return fold("every", "Every try", hint, body)
 
 
 def _try(page: ProblemComparison, review: Review[Judgement], title: str) -> str:
@@ -186,7 +170,7 @@ def _try(page: ProblemComparison, review: Review[Judgement], title: str) -> str:
     return f"""<details><summary><strong>{review.planned.number}.
 {raw(title)}, {text(page.label(review))}, run {review.planned.run}</strong>
 {figures(review, "Solved" if solved else "Not solved")}</summary>
-<div class="panel"><p>{_what_happened(review.score)}</p>
+<div class="inside"><p>{_what_happened(review.score)}</p>
 <p>Its program is <code>solution.txt</code> under
 <code>reviews/{text(review.planned.id)}</code> in the run folder.</p></div></details>"""
 
@@ -207,27 +191,23 @@ def _what_happened(score: Judgement) -> str:
 
 
 def _how_to_read(page: ProblemComparison) -> str:
-    return how_to_read(page, _rules())
-
-
-def _rules() -> Iterator[str]:
-    yield (
+    key = (
         "This is one set of problems and one model. It does not show which skill is better in "
-        "general."
+        "general.",
+        "A gap counts only if chance alone would give one as big less than 1 time in 60, for "
+        "setups that are equally good at every problem. Three pairs are compared, so the chance "
+        "of any wrong call is under 5%.",
+        "The problems are public, so the model may have seen them, or their answers, in "
+        "training. That helps every setup the same way.",
     )
+    return how_to_read(page, key, _more_rules())
+
+
+def _more_rules() -> Iterator[str]:
     yield (
         "A program solves a problem only if it passes every test, and most of the tests are "
         "hidden. The agent is told to stay "
         f"under {TOLD_SECONDS} seconds for each test, and the judge allows a little more."
-    )
-    yield (
-        "A gap counts only if chance alone would give one as big less than 1 time in 60, for "
-        "setups that are equally good at every problem. Three pairs are compared, so the chance "
-        "of any wrong call is under 5%."
-    )
-    yield (
-        "The problems are public, so the model may have seen them, or their answers, in training. "
-        "That helps every setup the same way."
     )
     yield (
         "Many of the published tests are smaller than the contest’s own, so a program that is too "

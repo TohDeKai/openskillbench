@@ -1,0 +1,248 @@
+"""The page that sets up a comparison."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from html import escape
+from pathlib import Path
+
+from openskillsbench.app.form import OTHER, STAND_IN, Offer, OfferedTask, Values, first, model_id
+from openskillsbench.app.layout import Frame, alert, band, document, host, text
+from openskillsbench.model import Model
+from openskillsbench.settings import THINKING
+from openskillsbench.tasks import Kind
+
+HERE = Path(__file__).parent
+ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>'
+SCRIPT = "".join((HERE / name).read_text() for name in ("skill_picker.js", "setup_form.js"))
+# In the order they are shown.
+KINDS = {
+    Kind.DESIGNS: ("Design", "You rank the pages, with their makers hidden."),
+    Kind.BUGS: ("Code review", "It counts the planted bugs that each one finds."),
+    Kind.PROBLEMS: ("Programming", "Hidden tests check every solution."),
+}
+PRICES = (
+    ("price_input", "Input"),
+    ("price_cache_write", "Written to cache"),
+    ("price_cache_read", "Read from cache"),
+    ("price_output", "Output"),
+)
+
+
+class _Fields:
+    """Draws fields with what was typed and what is wrong. The first wrong one gets the focus."""
+
+    def __init__(self, values: Values, errors: Mapping[str, str]) -> None:
+        self.values = values
+        self._errors = errors
+        self._has_focus = False
+
+    def text(self, name: str, label: str, more: str = "", help_text: str = "") -> str:
+        value = escape(first(self.values, name))
+        notes = self._notes(name, help_text)
+        return f"""<div class="field"><label for="{name}">{label}</label>
+<input id="{name}" name="{name}" value="{value}" {more}{self._state(name, help_text)}>
+{notes}</div>"""
+
+    def skill(self, name: str, label: str, help_text: str = "") -> str:
+        """A dropdown that you can search. The script of this page turns it into one."""
+        value = escape(first(self.values, name))
+        return f"""<div class="field"><label for="{name}">{label}</label>
+<div class="drop"><input id="{name}" name="{name}" value="{value}" list="installed"
+autocomplete="off" spellcheck="false" placeholder="Choose a skill"{self._state(name, help_text)}>
+<button type="button" tabindex="-1" aria-label="Show every skill" hidden>{ARROW}</button></div>
+{self._notes(name, help_text)}</div>"""
+
+    def number(self, name: str, label: str, help_text: str = "", step: str = "any") -> str:
+        kind = f'type="number" inputmode="decimal" min="0" step="{step}" '
+        return self.text(name, label, kind, help_text)
+
+    def key(self, label: str, help_text: str) -> str:
+        """Never filled in again: a key stays out of every page."""
+        kind = 'type="password" autocomplete="off" spellcheck="false" '
+        return f"""<div class="field"><label for="key">{label}</label>
+<input id="key" name="key" {kind}{self._state("key", help_text)}>{self._notes("key", help_text)}
+</div>"""
+
+    def choice(self, name: str, value: str, body: str, more: str = "") -> str:
+        """One of several, with what belongs to it. That shows only while it is chosen."""
+        checked = " checked" if first(self.values, name) == value else ""
+        inside = f'<div class="more">{more}</div>' if more else ""
+        return f"""<div class="choice"><label class="pick"><input type="radio" name="{name}"
+value="{escape(value)}"{checked}><span>{body}</span></label>{inside}</div>"""
+
+    def tick(self, name: str, value: str, body: str) -> str:
+        checked = " checked" if value in self.values.get(name, ()) else ""
+        return f"""<label class="tick"><input type="checkbox" name="{name}"
+value="{escape(value)}"{checked}><span>{body}</span></label>"""
+
+    def select(self, name: str, label: str, options: Mapping[str, str], help_text: str) -> str:
+        chosen = first(self.values, name)
+        items = "".join(
+            f'<option value="{escape(value)}"{" selected" if value == chosen else ""}>'
+            f"{text(words)}</option>"
+            for value, words in options.items()
+        )
+        return f"""<div class="field"><label for="{name}">{label}</label>
+<div class="drop"><select id="{name}" name="{name}"{self._state(name, help_text)}>{items}
+</select>{ARROW}</div>
+{self._notes(name, help_text)}</div>"""
+
+    def fold(self, heading: str, says: str, body: str, holds: Iterable[str], look: str = "") -> str:
+        """A part that stays closed unless something in it is wrong. A script fills in `says`."""
+        is_open = " open" if any(name in self._errors for name in holds) else ""
+        return f"""<details class="fold {look}" data-says="{says}"{is_open}><summary>
+<b>{heading}</b> <span></span></summary>{body}</details>"""
+
+    def error(self, name: str) -> str:
+        """For a group of choices, which has no single field to put it at."""
+        said = self._errors.get(name)
+        return f'<p class="wrong" id="{name}-wrong" role="alert">{text(said)}</p>' if said else ""
+
+    def _state(self, name: str, help_text: str) -> str:
+        notes = [f"{name}-wrong"] if name in self._errors else []
+        notes += [f"{name}-help"] if help_text else []
+        described = f' aria-describedby="{" ".join(notes)}"' if notes else ""
+        if name not in self._errors:
+            return described
+        focus = "" if self._has_focus else " autofocus"
+        self._has_focus = True
+        return f'{described} aria-invalid="true"{focus}'
+
+    def _notes(self, name: str, help_text: str) -> str:
+        shown = f'<p class="help" id="{name}-help">{help_text}</p>' if help_text else ""
+        return self.error(name) + shown
+
+
+def form_page(
+    frame: Frame,
+    offer: Offer,
+    values: Values,
+    key_source: Callable[[Model], str],
+    errors: Mapping[str, str] | None = None,
+) -> str:
+    fields = _Fields(values, errors or {})
+    problem = ""
+    if errors:
+        said = errors.get("form", "Something in the form needs another look. It is marked below.")
+        problem = alert("This cannot start yet", said)
+    top = f"""<h1>Which skill is worth installing?</h1>
+<p class="lead">Both do the same task, and so does the model without a skill. You see who did
+better, and what it cost.</p>{_skills(fields, offer)}"""
+    body = f"""{problem}<form method="post" action="{frame.home}check" novalidate>{band(top)}
+<div class="in after">{_tasks(fields, offer)}{_models(fields, offer, key_source)}
+{_extra(fields)}</div>
+<div class="band stop"><div class="in">{fields.number("total", "Spend at most, in $")}
+<p class="quiet">Nothing starts yet. You see the cost first.</p>
+<button class="go">See the cost</button></div></div></form>
+<script nonce="{frame.nonce}">{SCRIPT}</script>"""
+    return document(frame, "New comparison", body)
+
+
+def _skills(fields: _Fields, offer: Offer) -> str:
+    options = "".join(f'<option value="{escape(skill.label)}">' for skill in offer.skills)
+    count = len(offer.skills)
+    found = f"Type to search the {count} skills on this computer, or paste a folder."
+    help_text = found if count else "Paste the folder that holds its SKILL.md."
+    return f"""<div class="lanes"><div class="lane">
+{fields.skill("skill_a", "First skill", help_text)}</div>
+<div class="lane">{fields.skill("skill_b", "Second skill")}</div>
+<div class="lane"><p class="name">No skill</p><p>The same model on its own. It is always there, to
+show if a skill helps at all.</p></div></div><datalist id="installed">{options}</datalist>"""
+
+
+def _tasks(fields: _Fields, offer: Offer) -> str:
+    columns = ""
+    for kind, (heading, about) in KINDS.items():
+        choices = "".join(
+            fields.choice("task", task.id, text(task.title), _about_task(fields, task))
+            for task in offer.tasks
+            if task.kind is kind
+        )
+        columns += f"""<div class="kind" role="group" aria-labelledby="{kind}">
+<h3 id="{kind}">{heading}</h3><p>{about}</p>{choices}</div>"""
+    return f"""<fieldset class="ask"><legend>What should they do?</legend>{fields.error("task")}
+<div class="trio kinds">{columns}</div></fieldset>"""
+
+
+def _about_task(fields: _Fields, task: OfferedTask) -> str:
+    if task.kind is Kind.DESIGNS:
+        ticks = "".join(
+            fields.tick("brief", f"{task.id}/{brief.id}", text(brief.title))
+            for brief in task.briefs
+        )
+        body = f"""<div class="ticks" role="group" aria-label="Briefs">{fields.error("brief")}
+{ticks}</div>"""
+        return fields.fold("Briefs", "{brief}", body, ("brief",))
+    alone = fields.tick(
+        "only", task.id, "Only without a skill, to see first how hard this is for the model"
+    )
+    if task.kind is Kind.PROBLEMS:
+        help_text = "The results of a comparison without a skill list the ones the model fails."
+        names = fields.text("problems", "Problems, by name", 'spellcheck="false" ', help_text)
+        return names + alone
+    return alone
+
+
+def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -> str:
+    free = "<strong>Free stand-in</strong>Made-up answers and costs, to see how it all works."
+    known = "".join(
+        fields.choice(
+            "model",
+            model_id(model),
+            f"<strong>{text(model.name)}</strong>{text(host(model))}. {text(key_source(model))}.",
+            f'<p class="help">{_prices(model)}</p>',
+        )
+        for model in offer.models
+    )
+    other = "<strong>Another model</strong>From any provider with an address in Anthropic’s format."
+    key = fields.key(
+        "API key",
+        "Leave it empty if the model already has one. It goes only to the address of the model, is "
+        "never saved, and is gone when you close the app.",
+    )
+    return f"""<fieldset class="ask"><legend>Which model does the work?</legend>
+{fields.error("model")}<div class="trio models">
+{fields.choice("model", STAND_IN, free)}{known}
+{fields.choice("model", OTHER, other, _other_model(fields))}
+<div class="for-key">{key}</div></div></fieldset>"""
+
+
+def _other_model(fields: _Fields) -> str:
+    prices = "".join(fields.number(name, label) for name, label in PRICES)
+    ways = {"x-api-key": "As x-api-key", "bearer": "As a bearer token"}
+    address = fields.text("address", "Address", 'spellcheck="false" placeholder="https://" ')
+    way = fields.select(
+        "send_key_as", "How the key is sent", ways, "The provider’s documents say which."
+    )
+    return f"""<div class="fields">{address}
+{fields.text("name", "Name of the model", 'spellcheck="false" ')}{way}
+<fieldset><legend>Prices in $ per million tokens</legend><div class="fields">{prices}</div>
+<p class="help">If the provider names no price for the cache, type its input price there.</p>
+</fieldset></div>"""
+
+
+def _prices(model: Model) -> str:
+    it = model.prices
+    return (
+        f"$ per million tokens: {it.input:g} input, {it.cache_write:g} written to cache, "
+        f"{it.cache_read:g} read from cache, {it.output:g} output."
+    )
+
+
+def _extra(fields: _Fields) -> str:
+    levels: dict[str, str] = {level: level.capitalize() for level in THINKING}
+    runs = fields.number("runs", "Repeats", "More cost more, and give a clearer answer.", "1")
+    thinking = fields.select(
+        "thinking", "Thinking", {"": "Claude Code decides", **levels}, "Low costs the least."
+    )
+    each = fields.number("per_review", "Each try: at most, in $")
+    minutes = fields.number("minutes", "Each try: at most, in minutes")
+    body = f'<div class="fields">{runs}{thinking}{each}{minutes}</div>'
+    says = (
+        "Repeats: {runs}. Thinking: {thinking}. "
+        "Each try: up to ${per_review} and {minutes} minutes."
+    )
+    return fields.fold(
+        "More settings", says, body, ("runs", "thinking", "per_review", "minutes"), "extra"
+    )

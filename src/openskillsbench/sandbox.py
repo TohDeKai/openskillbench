@@ -13,9 +13,12 @@ from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from selectors import EVENT_READ, DefaultSelector
+from threading import Event
 from typing import IO, Any
 from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
+from openskillsbench import alone
 from openskillsbench.docker import attach, docker, pack, pipe, read_file, remove_labelled
 from openskillsbench.model import (
     Attempt,
@@ -24,6 +27,7 @@ from openskillsbench.model import (
     Outcome,
     ReviewRequest,
     Skill,
+    Stopped,
     Usage,
     UserError,
 )
@@ -45,6 +49,7 @@ PROXY_PORT = 8080
 PROXY_START_SECONDS = 60
 PROXY_STOP_SECONDS = 15
 BUILD_SECONDS = 1800
+STOP_CHECK_SECONDS = 0.5
 
 HARDENING = (
     *("--init", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"),
@@ -59,7 +64,22 @@ MODEL_VARIABLES = (
     "ANTHROPIC_DEFAULT_FABLE_MODEL",
     "CLAUDE_CODE_SUBAGENT_MODEL",
 )
+# Runs Claude Code. If that ends well but leaves the answer file as it was, it says the reply in the
+# same conversation, once. All of it is in one container, under the same limits of time and money.
+# With no turns, the model was never asked, because the skill could not be started. A reply would
+# then start the model without the skill.
+WORK = """\
+answer=$1 prompt=$2 reply=$3 mark=$4 session=$5; shift 5
+before=$(cksum "$answer" 2>/dev/null)
+said=$(mktemp)
+claude -p "$prompt" --session-id "$session" "$@" | tee "$said" || exit
+[ "$before" = "$(cksum "$answer" 2>/dev/null)" ] || exit 0
+grep -q '"num_turns":0,' "$said" && exit 0
+echo "$mark"
+exec claude -p "$reply" --resume "$session" "$@"
+"""
 HERE = Path(__file__).parent
+BROWSER = HERE / "designs" / "browser"
 
 
 def check_docker() -> None:
@@ -77,19 +97,36 @@ def check_docker() -> None:
         )
 
 
-def ensure_image() -> str:
-    dockerfile = (HERE / "Dockerfile").read_bytes()
-    recipe = hashlib.sha256(dockerfile).hexdigest()[:12]
-    tag = f"openskillsbench:{CLAUDE_CODE_VERSION}-{recipe}"
+def ensure_image(*, browser: bool = False) -> str:
+    recipe = (HERE / "Dockerfile").read_bytes()
+    version = f"CLAUDE_CODE_VERSION={CLAUDE_CODE_VERSION}"
+    base = _build(f"openskillsbench:{CLAUDE_CODE_VERSION}", recipe, version)
+    if not browser:
+        return _image_id(base)
+    # The second image adds a browser to the first, for tasks where the agent makes a page.
+    parts = pack(BROWSER, ".")
+    names = sorted(path for path in BROWSER.iterdir() if path.is_file())
+    facts = base.encode() + b"".join(path.read_bytes() for path in names)
+    return _image_id(_build("openskillsbench-browser:1", parts, f"BASE={base}", facts))
+
+
+def _build(name: str, recipe: bytes, argument: str, facts: bytes | None = None) -> str:
+    tag = f"{name}-{hashlib.sha256(facts or recipe).hexdigest()[:12]}"
     if not docker("image", "ls", "--quiet", tag, goal="list images"):
-        version = f"CLAUDE_CODE_VERSION={CLAUDE_CODE_VERSION}"
-        build = ("build", "--quiet", "--tag", tag, "--build-arg", version, "-")
-        docker(*build, stdin=dockerfile, goal="build the image", seconds=BUILD_SECONDS)
+        build = ("build", "--quiet", "--tag", tag, "--build-arg", argument, "-")
+        docker(*build, stdin=recipe, goal="build the image", seconds=BUILD_SECONDS)
+    return tag
+
+
+def _image_id(tag: str) -> str:
     return docker("image", "inspect", "--format", "{{.Id}}", tag, goal="find the image")
 
 
-def run_review(request: ReviewRequest, on_call: OnCall) -> Attempt:
-    return _run(request, on_call, _claude_command(request))
+def run_review(request: ReviewRequest, on_call: OnCall, stop: Event | None = None) -> Attempt:
+    """Run one try. Once `stop` is set, by another thread, it ends with `Stopped`."""
+    if stop and stop.is_set():
+        raise Stopped
+    return _run(request, on_call, _claude_command(request), stop)
 
 
 def remove_leftovers(run_id: str) -> None:
@@ -101,14 +138,18 @@ def remove_leftovers(run_id: str) -> None:
 def _claude_command(request: ReviewRequest) -> tuple[str, ...]:
     # Left to choose, a model may never load the skill, and then the skill is not what is measured.
     prompt = f"/{request.skill.name} {request.prompt}" if request.skill else request.prompt
+    words = (request.answer_file, prompt, alone.reply(request.answer_file), alone.MARK)
     return (
-        *("claude", "-p", prompt, "--output-format", "stream-json", "--verbose"),
+        *("bash", "-o", "pipefail", "-c", WORK, "bash", *words, str(uuid4())),
+        *("--output-format", "stream-json", "--verbose"),
         *("--permission-mode", "bypassPermissions"),
         *("--disallowedTools", "WebSearch", "WebFetch"),
     )
 
 
-def _run(request: ReviewRequest, on_call: OnCall, command: Sequence[str]) -> Attempt:
+def _run(
+    request: ReviewRequest, on_call: OnCall, command: Sequence[str], stop: Event | None = None
+) -> Attempt:
     if not re.fullmatch(r"[!-~]+", request.key):
         raise UserError(
             f"The key in {request.model.key_variable} is empty, or holds a space, a line break or "
@@ -121,18 +162,19 @@ def _run(request: ReviewRequest, on_call: OnCall, command: Sequence[str]) -> Att
         *("--label", f"{REVIEW_LABEL}={review}"),
     )
     common = (*labels, *HARDENING, "--network", network)
-    image = ensure_image()
+    image = ensure_image(browser=request.needs_browser)
     try:
         docker("network", "create", *labels, *SEALED, network, goal="create a network")
         _create_proxy(("--name", proxy, *common), proxy, image)
         _create_agent(("--name", agent, *common), agent, image, request, command)
         with _running_proxy(proxy, request, on_call) as events:
-            ending = _follow(agent, events, request.minutes)
+            ending = _follow(agent, events, request.minutes, stop)
         if ending.exit_code is None:
             docker("stop", "-t", "0", agent, goal="stop the container")
         outcome, detail = _judge(ending, events, request)
         answer = read_file(agent, f"/work/{request.answer_file}", MAX_ANSWER_BYTES)
-        return Attempt(outcome, ending.seconds, ending.transcript, answer, detail)
+        told = alone.was_told(ending.transcript)
+        return Attempt(outcome, ending.seconds, ending.transcript, answer, detail, told)
     finally:
         with suppress(UserError):
             remove_labelled(f"{REVIEW_LABEL}={review}")
@@ -165,6 +207,9 @@ def _create_agent(
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         **dict.fromkeys(MODEL_VARIABLES, request.model.name),
     }
+    if request.model.thinking:
+        # Unlike the --effort flag, this also counts over what a skill asks for.
+        environment["CLAUDE_CODE_EFFORT_LEVEL"] = request.model.thinking
     docker(
         *("create", *options, "--log-driver", "none"),
         *(part for name, value in environment.items() for part in ("--env", f"{name}={value}")),
@@ -310,7 +355,7 @@ def _address_from_a_container(address: str) -> str:
     return urlunsplit(parts._replace(netloc=f"host.docker.internal{port}"))
 
 
-def _follow(container: str, proxy: _KeyProxy, minutes: float) -> _Ending:
+def _follow(container: str, proxy: _KeyProxy, minutes: float, stop: Event | None = None) -> _Ending:
     started = time.monotonic()
     deadline = started + minutes * 60
     exit_code = stopped = None
@@ -321,10 +366,13 @@ def _follow(container: str, proxy: _KeyProxy, minutes: float) -> _Ending:
             streams.register(stream, EVENT_READ, stream)
         try:
             while not stopped and not (output.ended and errors.ended):
-                for key, _ in streams.select(max(0.0, deadline - time.monotonic())):
+                left = max(0.0, deadline - time.monotonic())
+                for key, _ in streams.select(min(left, STOP_CHECK_SECONDS)):
                     key.data.read()
                     if key.data.ended:
                         streams.unregister(key.fileobj)
+                if stop and stop.is_set():
+                    raise Stopped
                 stopped = _reason_to_stop(output, proxy, deadline, minutes)
             if not stopped:
                 exit_code = process.wait(max(1.0, deadline - time.monotonic()))

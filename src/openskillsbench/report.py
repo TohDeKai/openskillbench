@@ -4,21 +4,44 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from openskillsbench.model import AnyTask, Finding, ProblemSet, Score, Task, Unmatched, UserError
+from openskillsbench.designs import live
+from openskillsbench.designs import page as designs_page
+from openskillsbench.designs import summary as designs_summary
+from openskillsbench.designs.choices import load_choices, make_rounds
+from openskillsbench.designs.looks import look_at
+from openskillsbench.model import (
+    AnyTask,
+    BriefSet,
+    Finding,
+    ProblemSet,
+    Score,
+    Task,
+    Unmatched,
+    UserError,
+)
 from openskillsbench.page import (
+    Lane,
+    Row,
     answer,
     count,
     document,
+    facts,
     figures,
+    fold,
     how_to_read,
+    in_lanes,
+    loaded,
     notice,
+    numbers,
     raw,
-    spent,
+    section,
     table,
     text,
+    told_to_go_on,
 )
 from openskillsbench.problems import summary
 from openskillsbench.problems.judge import judge_saved
@@ -40,9 +63,9 @@ from openskillsbench.summary import (
 )
 
 CALLS = {
-    "more": ("good", "More bugs"),
-    "fewer": ("bad", "Fewer bugs"),
-    "too close to call": ("open", "Too close to call"),
+    "more": "More bugs",
+    "fewer": "Fewer bugs",
+    "too close to call": "Too close to call",
 }
 
 
@@ -54,6 +77,8 @@ def write_results(run: Run, task: AnyTask, key: str | None = None) -> Path:
         )
     if isinstance(task, ProblemSet):
         data, html = _problem_results(run, task, key)
+    elif isinstance(task, BriefSet):
+        data, html = _design_results(run, task, key)
     else:
         data, html = _bug_results(run, task)
     write_file(run.folder / "results.json", (json.dumps(data, indent=2) + "\n").encode(), key)
@@ -65,8 +90,9 @@ def write_results(run: Run, task: AnyTask, key: str | None = None) -> Path:
 def _bug_results(run: Run, task: Task) -> tuple[dict[str, Any], str]:
     reviews = [read_review(run, saved, _score(task, saved)) for saved in saved_reviews(run)]
     page = Comparison(run, task, by_setup(run.setups, reviews), spent_usd(run))
-    parts = (_answer, _numbers, _bugs, _by_hand, _reviews, _how_to_read)
-    return to_json(page), document(page, _intro(page), (part(page) for part in parts))
+    said = facts(page, f"Code review: {task.title}", "reviews", len(run.plan))
+    parts = (_bugs, _numbers, _by_hand, _reviews, _how_to_read)
+    return to_json(page), document(page, _answer(page), [said, *(part(page) for part in parts)])
 
 
 def _problem_results(run: Run, task: ProblemSet, key: str | None) -> tuple[dict[str, Any], str]:
@@ -78,6 +104,20 @@ def _problem_results(run: Run, task: ProblemSet, key: str | None) -> tuple[dict[
     return summary.to_json(page), to_html(page)
 
 
+def _design_results(run: Run, task: BriefSet, key: str | None) -> tuple[dict[str, Any], str]:
+    reviews = [
+        read_review(run, saved, look_at(saved.folder, run.id, key)) for saved in saved_reviews(run)
+    ]
+    results = designs_summary.by_setup(run.setups, reviews)
+    page = designs_summary.DesignComparison(run, task, results, spent_usd(run))
+    choices = load_choices(run)
+    if choices.is_revealed:
+        rounds = make_rounds(run, task)
+        fonts = live.save(run, rounds, {setup.id: setup.label for setup in run.setups}, key)
+        page = replace(page, rounds=rounds, places=choices.rounds, has_fonts=fonts)
+    return designs_summary.to_json(page), designs_page.to_html(page)
+
+
 def _score(task: Task, saved: SavedReview) -> Score:
     findings = saved.folder / "findings.txt"
     return score_review(findings.read_text("utf-8") if findings.exists() else None, task)
@@ -85,15 +125,6 @@ def _score(task: Task, saved: SavedReview) -> Score:
 
 def _place(finding: Finding) -> str:
     return f"<code>{raw(finding.file)}<wbr>:{finding.line}</code>"
-
-
-def _intro(page: BugComparison) -> str:
-    return (
-        f"Code review task: {text(page.task.title)}. Model: {text(page.run.settings.model.name)}. "
-        f"{len(page.reviews)} of {len(page.run.plan)} reviews done on this run, "
-        f"started {text(page.run.created[:10])}. "
-        f"{spent(page)}, including reviews that did not finish."
-    )
 
 
 def _answer(page: BugComparison) -> str:
@@ -108,84 +139,72 @@ def _answer(page: BugComparison) -> str:
         return notice(
             "Not finished yet",
             f"{len(page.reviews)} of {len(page.run.plan)} reviews are done, so there is no\n"
-            "conclusion yet. Run the same command again to do the rest.",
+            "conclusion yet. Go on with the comparison to do the rest.",
         )
-    rows = "".join(_call(gap) for gap in gaps(page.results, page.runs))
-    return answer(sentences, warnings(page.results, WORDS), rows, "Bugs found")
-
-
-def _call(gap: Gap[BugResult]) -> str:
-    colour, words = CALLS[gap.verdict]
-    mine, theirs = gap.first.bugs_per_review or 0, gap.second.bugs_per_review or 0
-    return f"""<li class="row"><p><strong>{text(gap.first.setup.label)}</strong>
-against {text(gap.second.name)}</p>
-<p class="muted">{mine:.1f} bugs against {theirs:.1f}</p>
-<p class="big">{gap.difference:+.1f}</p>
-<p class="call {colour}"><strong>{words}</strong></p></li>"""
-
-
-def _numbers(page: BugComparison) -> str:
     most = len(page.task.bugs)
-    spread = "".join(_spread(result, most) for result in page.results)
-    head = ("Average of the runs", *(text(result.setup.label) for result in page.results))
-    rows = [
-        (label, *(show(result) if result.reviews else "–" for result in page.results))
-        for label, show in _figures(most)
+    lanes = [
+        Lane(
+            result,
+            f"{result.bugs_per_review:.1f} of {most}",
+            "bugs found",
+            f"per review, with {result.false_alarms:.1f} false alarms",
+            _spread(result, most),
+        )
+        for result in in_lanes(page)
     ]
-    return f"""<section aria-labelledby="numbers"><h2 id="numbers">The numbers</h2>
-<p class="say">Each block is one review, placed by how many of the {most} bugs it found.
-The figure beside them is the average.</p>
-<div class="rows">{spread}</div>
-<div class="panel">{table("Effectiveness and cost for each setup", head, rows, "three")}</div>
-</section>"""
+    notes = warnings(page.results, WORDS)
+    return answer(sentences[0], notes, lanes, gaps(page.results, page.runs), _call)
 
 
-def _figures(most: int) -> tuple[tuple[str, Any], ...]:
-    def per_bug(result: BugResult) -> str:
-        return "no bug found" if result.cost_per_bug is None else money(result.cost_per_bug)
-
-    def loaded(result: BugResult) -> str:
-        return f"{result.loaded} of {len(result.reviews)}" if result.setup.skill else "–"
-
-    return (
-        (
-            f"<b>Effectiveness:</b> bugs found, out of {most}",
-            lambda r: f'<span class="big">{r.bugs_per_review:.1f}</span>',
-        ),
-        ("Lowest and highest run", lambda r: f"{min(r.bugs)} to {max(r.bugs)}"),
-        ("False alarms per review", lambda r: f"{r.false_alarms:.1f}"),
-        ("Runs where the skill loaded", loaded),
-        ("<b>Cost</b> per review", lambda r: f'<span class="big">{money(r.cost_usd)}</span>'),
-        ("Cost per bug found", per_bug),
-        ("Time per review", lambda r: duration(r.seconds)),
-        ("Tokens per review", lambda r: f"{r.tokens:,.0f}"),
-    )
+def _call(gap: Gap[BugResult]) -> tuple[str, str]:
+    mine, theirs = gap.first.bugs_per_review or 0, gap.second.bugs_per_review or 0
+    return CALLS[gap.verdict], f"{mine:.1f} bugs against {theirs:.1f}"
 
 
 def _spread(result: BugResult, most: int) -> str:
+    """One block for each review, above the number of bugs that it found."""
     counts = Counter(result.bugs)
     columns = "".join(
         f"<span>{'<i></i>' * counts[number]}<b>{number}</b></span>" for number in range(most + 1)
     )
-    runs = ", ".join(str(number) for number in result.bugs) or "no reviews yet"
-    average = "–" if result.bugs_per_review is None else f"{result.bugs_per_review:.1f}"
-    return f"""<div class="row spread"><p><strong>{text(result.setup.label)}</strong></p>
-<div class="scale" role="img" aria-label="Bugs found in each run: {runs}">{columns}</div>
-<p class="big">{average}</p></div>"""
+    runs = ", ".join(map(str, result.bugs))
+    label = f"Bugs found in each review: {runs}"
+    return f'<div class="scale" role="img" aria-label="{label}">{columns}</div>'
+
+
+def _numbers(page: BugComparison) -> str:
+    def per_bug(result: BugResult) -> str:
+        return "no bug found" if result.cost_per_bug is None else money(result.cost_per_bug)
+
+    rows: tuple[Row[BugResult], ...] = (
+        ("Bugs found, lowest and highest", lambda r: f"{min(r.bugs)} to {max(r.bugs)}"),
+        ("False alarms per review", lambda r: f"{r.false_alarms:.1f}"),
+        ("Cost per review", lambda r: money(r.cost_usd or 0)),
+        ("Cost per bug found", per_bug),
+        ("Time per review", lambda r: duration(r.seconds or 0)),
+        ("Tokens per review", lambda r: f"{r.tokens:,.0f}"),
+        ("Reviews where the skill loaded", loaded),
+        ("Reviews where it had to be told to go on", told_to_go_on),
+        ("Reviews that a limit stopped", lambda r: f"{r.stopped} of {len(r.reviews)}"),
+    )
+    return section("numbers", "The numbers", numbers(in_lanes(page), "All reviews", rows))
 
 
 def _bugs(page: BugComparison) -> str:
-    head = ("Planted bug", *(text(result.setup.label) for result in page.results))
+    head = ("Planted bug", *(text(result.setup.label) for result in in_lanes(page)))
     rows = [
         (
             f"{text(bug.title)}<br><code>{text(bug.places[0].file)}:{bug.places[0].first}</code>",
-            *(f"{result.found(bug.id)} of {len(result.reviews)}" for result in page.results),
+            *(_times(result, bug.id) for result in in_lanes(page)),
         )
         for bug in page.task.bugs
     ]
-    return f"""<section aria-labelledby="bugs"><h2 id="bugs">Which bugs each setup found</h2>
-<div class="panel">{table("Runs that found each planted bug", head, rows, "three")}</div>
-</section>"""
+    body = table("Reviews that found each planted bug", head, rows, "three")
+    return section("bugs", "Which bugs were found", body)
+
+
+def _times(result: BugResult, bug: str) -> str:
+    return f"{result.found(bug)} of {len(result.reviews)}" if result.reviews else "–"
 
 
 def _by_hand(page: BugComparison) -> str:
@@ -196,16 +215,16 @@ def _by_hand(page: BugComparison) -> str:
             raw(miss.finding.problem),
             _miss_note(page.task, miss),
         )
-        for result in page.results
+        for result in in_lanes(page)
         for review in result.reviews
         for miss in review.score.unmatched
     ]
     head = ("Review", "Place", "What the review said", "Note")
     found = table("Findings that match no planted bug", head, rows, "list")
-    return f"""<section aria-labelledby="hand"><h2 id="hand">Findings to check by hand</h2>
-<p class="say">These are on no planted bug. They count as false alarms unless a person reads
-them and decides otherwise.</p>
-<div class="panel">{found if rows else "<p>There are none.</p>"}</div></section>"""
+    say = """<p class="quiet">These count as false alarms unless a person reads them and decides
+otherwise.</p>"""
+    hint = f"{count(len(rows), 'finding')} on no planted bug"
+    return fold("hand", "Findings to check by hand", hint, say + found if rows else "<p>None.</p>")
 
 
 def _miss_note(task: Task, miss: Unmatched) -> str:
@@ -215,9 +234,9 @@ def _miss_note(task: Task, miss: Unmatched) -> str:
 
 def _reviews(page: BugComparison) -> str:
     items = "".join(_review(page, review) for review in page.reviews)
-    return f"""<section aria-labelledby="every"><h2 id="every">Every review</h2>
-<p class="say">In the order they ran. Open one to see its findings.</p>
-<div class="rows">{items or '<p class="panel">No review is finished yet.</p>'}</div></section>"""
+    hint = f"{count(len(page.reviews), 'review')}, with what each one said"
+    body = f"""<div class="rows">{items or "<p>No review is finished yet.</p>"}</div>"""
+    return fold("every", "Every review", hint, body)
 
 
 def _review(page: BugComparison, review: Review[Score]) -> str:
@@ -239,7 +258,7 @@ def _review(page: BugComparison, review: Review[Score]) -> str:
     )
     return f"""<details><summary><strong>{review.planned.number}.
 {text(page.label(review))}, run {review.planned.run}</strong>{shown}</summary>
-<div class="panel">{body}</div></details>"""
+<div class="inside">{body}</div></details>"""
 
 
 def _how_to_read(page: BugComparison) -> str:
@@ -248,4 +267,4 @@ def _how_to_read(page: BugComparison) -> str:
         rule += " In a simulation two equal skills were wrongly called different "
         rule += "about 3% of the time."
     scope = "This is one task and one model. It does not show which skill is better in general."
-    return how_to_read(page, (scope, rule))
+    return how_to_read(page, (scope, rule), ())

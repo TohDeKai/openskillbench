@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from openskillsbench import runs
+from openskillsbench import alone, runs
 from openskillsbench.model import (
     Assignment,
     Attempt,
@@ -83,8 +83,10 @@ class Reviewer:
         return self.attempts.pop(0) if self.attempts else done()
 
 
-def done(answer: str | None = "[]", transcript: bytes = b"{}\n") -> Attempt:
-    return Attempt(Outcome.FINISHED, 90.0, transcript, answer)
+def done(
+    answer: str | None = "[]", transcript: bytes = b"{}\n", told_to_go_on: bool = False
+) -> Attempt:
+    return Attempt(Outcome.FINISHED, 90.0, transcript, answer, told_to_go_on=told_to_go_on)
 
 
 def stopped(outcome: Outcome, detail: str = "") -> Attempt:
@@ -192,9 +194,11 @@ def test_limits_and_prices_can_change_during_a_run_but_nothing_else_can(tmp_path
     assert renewed.prices_used == (settings.model.prices, new_prices)
 
     other_model = replace(settings, model=replace(settings.model, name="other"))
+    less_thinking = replace(settings, model=replace(settings.model, thinking="low"))
     different = (
         replace(order, settings=replace(settings, runs=3)),
         replace(order, settings=other_model),
+        replace(order, settings=less_thinking),
         replace(order, task=replace(order.task, fingerprint="task-2")),
         replace(order, claude_code="2.2.0"),
         replace(order, stand_in=True),
@@ -285,9 +289,10 @@ def test_the_total_limit_cuts_the_last_review_short_and_raising_it_goes_on(tmp_p
     run = start(tmp_path, order)
     reviewer = Reviewer(done(), stopped(Outcome.SPENDING_LIMIT), cost=0.3)
 
-    with pytest.raises(UserError, match=r"\$0\.50 is reached, with 1 finished"):
+    with pytest.raises(UserError, match=r"\$0\.50 is reached, with 1 finished") as said:
         carry_out(run, reviewer)
 
+    assert f"uv run openskillsbench report {run.folder}" in str(said.value)
     assert [r.budget_usd for r in reviewer.requests] == pytest.approx([0.4, 0.2])
     assert len(runs.saved_reviews(run)) == 1
     unspent = Reviewer()
@@ -402,3 +407,70 @@ def test_a_limit_too_low_for_one_call_stops_the_run_instead_of_scoring_zero(
     assert runs.saved_reviews(run) == ()
     raised = replace(order.settings, limits=replace(order.settings.limits, review_usd=0.5))
     assert runs.find_unfinished(tmp_path / "runs", replace(order, settings=raised)) == run
+
+
+def test_every_setup_is_told_in_the_same_words_that_nobody_can_answer(tmp_path: Path) -> None:
+    run = start(tmp_path, make_order(tmp_path, runs_each=1))
+    reviewer = Reviewer()
+
+    carry_out(run, reviewer)
+
+    assert {it.skill and it.skill.name for it in reviewer.requests} == {None, "careful", "quick"}
+    assert {it.prompt for it in reviewer.requests} == {f"Review it.\n\n{alone.NOBODY}\n"}
+
+
+def test_it_is_saved_whether_the_agent_was_told_to_go_on(tmp_path: Path) -> None:
+    run = start(tmp_path, make_order(tmp_path, runs_each=1))
+
+    saved = carry_out(run, Reviewer(done(told_to_go_on=True)))
+
+    assert [it.told_to_go_on for it in saved] == [True, False, False]
+    assert runs.saved_reviews(run) == tuple(saved)
+
+
+def forget_the_reply(run: runs.Run) -> None:
+    """Make the saved reviews look like those from before there was a reply."""
+    for file in run.folder.glob("reviews/*/review.json"):
+        data = json.loads(file.read_text())
+        del data["told_to_go_on"]
+        file.write_text(json.dumps(data))
+
+
+def test_a_review_from_before_there_was_a_reply_does_not_claim_to_know(tmp_path: Path) -> None:
+    run = start(tmp_path, make_order(tmp_path, runs_each=1))
+    first = carry_out(run, Reviewer())[0]
+    forget_the_reply(run)
+
+    assert runs.saved_reviews(run)[0] == replace(first, told_to_go_on=None)
+
+
+def test_a_run_does_not_go_on_under_other_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = make_order(tmp_path)
+    run = start(tmp_path, order)
+    assert runs.find_unfinished(tmp_path / "runs", order) == run
+
+    monkeypatch.setattr(alone, "NOBODY", "Somebody can answer.")
+
+    assert runs.find_unfinished(tmp_path / "runs", order) is None
+
+
+def test_a_run_from_before_thinking_could_be_set_still_goes_on(tmp_path: Path) -> None:
+    order = make_order(tmp_path)
+    run = start(tmp_path, order)
+    file = run.folder / "run.json"
+    data = json.loads(file.read_text())
+    del data["settings"]["model"]["thinking"]
+    file.write_text(json.dumps(data))
+
+    assert runs.find_unfinished(tmp_path / "runs", order) == run
+
+
+def test_the_thinking_that_was_set_is_kept_with_the_run(tmp_path: Path) -> None:
+    order = make_order(tmp_path)
+    less = replace(order.settings, model=replace(order.settings.model, thinking="low"))
+
+    run = start(tmp_path, replace(order, settings=less))
+
+    assert runs.load_run(run.folder).settings.model.thinking == "low"

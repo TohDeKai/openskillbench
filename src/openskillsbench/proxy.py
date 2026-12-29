@@ -12,7 +12,7 @@ import re
 import socketserver
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
 from http.server import BaseHTTPRequestHandler
@@ -29,6 +29,8 @@ MAX_NAME = 200
 CHUNK = 64 * 1024
 PROVIDER_TIMEOUT_SECONDS = 600
 BYTES_PER_TOKEN = 2
+# Providers charge a picture by its size on screen, far below what its bytes would come to as text.
+TOKENS_PER_PICTURE = 5_000
 NO_REPLY = 502
 CUT_OFF = 499
 BROKEN = (OSError, ValueError, HTTPException)
@@ -75,9 +77,10 @@ class Config:
     def cost(self, usage: Counts) -> float:
         return sum(count * self.prices[kind] for kind, count in usage.items()) / 1_000_000
 
-    def worst_case(self, body_bytes: int, max_tokens: int) -> float:
+    def worst_case(self, body_bytes: int, max_tokens: int, pictures: Sequence[int] = ()) -> float:
         dearest = max(self.prices[kind] for kind in ("input", "cache_write", "cache_read"))
-        tokens_in = body_bytes / BYTES_PER_TOKEN
+        as_text = (body_bytes - sum(pictures)) / BYTES_PER_TOKEN
+        tokens_in = as_text + len(pictures) * TOKENS_PER_PICTURE
         return (tokens_in * dearest + max_tokens * self.prices["output"]) / 1_000_000
 
 
@@ -120,6 +123,23 @@ def _refuse_reaching_out(content: object) -> None:
             if "definition" in value:
                 _refuse_provider_tool(value["definition"])
             waiting.extend(inner for key, inner in value.items() if key != "input")
+
+
+def picture_sizes(content: object) -> list[int]:
+    """How many bytes of the request each picture in it takes."""
+    sizes, waiting = [], [content]
+    while waiting:
+        value = waiting.pop()
+        if isinstance(value, list):
+            waiting.extend(value)
+        elif isinstance(value, dict):
+            source = value.get("source")
+            if value.get("type") == "image" and isinstance(source, dict):
+                if source.get("type") == "base64" and isinstance(source.get("data"), str):
+                    sizes.append(len(source["data"].encode()))
+            else:
+                waiting.append(value.get("content"))
+    return sizes
 
 
 @dataclass(frozen=True)
@@ -268,7 +288,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._refuse(400, "invalid_request_error", str(refusal))
         if path == MESSAGES:
             asked_for = str(request.get("model"))[:MAX_NAME]
-            worst_case = config.worst_case(len(body), request["max_tokens"])
+            pictures = picture_sizes(request.get("messages"))
+            worst_case = config.worst_case(len(body), request["max_tokens"], pictures)
             call = ledger.open(Opened(asked_for, config.has_skill(body), worst_case))
             if call is None:
                 return self._refuse(403, "permission_error", "the spending limit is reached")

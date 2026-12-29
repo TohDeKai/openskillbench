@@ -240,6 +240,20 @@ def test_calls_at_the_same_time_cannot_pass_the_budget_together(provider: Provid
         assert sum(proxy.call()["cost_usd"] for _ in range(3)) == pytest.approx(3 * STREAM_COST)
 
 
+def test_a_picture_is_set_aside_as_a_picture_and_not_as_text(provider: Provider) -> None:
+    data = "A" * 2_000_000
+    source = {"type": "base64", "media_type": "image/png", "data": data}
+    picture = {"type": "image", "source": source}
+    shown = [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [picture]}]
+    body = MESSAGE | {"messages": [{"role": "user", "content": shown}]}
+    as_text = [{"type": "text", "text": data}]
+
+    with running(provider, budget_usd=worst_case() + 0.02) as proxy:
+        assert proxy.send(body)[0] == 200
+    with running(provider, budget_usd=worst_case() + 0.02) as proxy:
+        assert proxy.send(MESSAGE | {"messages": [{"role": "user", "content": as_text}]})[0] == 403
+
+
 def test_the_real_cost_replaces_what_was_set_aside(provider: Provider) -> None:
     with running(provider, budget_usd=worst_case() + 2.5 * STREAM_COST) as proxy:
         assert [proxy.send()[0] for _ in range(4)] == [200, 200, 200, 403]

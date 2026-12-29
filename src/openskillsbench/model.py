@@ -6,8 +6,10 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
+Thinking = Literal["low", "medium", "high", "xhigh", "max"]
 KeyHeader = Literal["x-api-key", "bearer"]
 SetupId = Literal["none", "a", "b"]
+LimitName = Literal["total", "per_review"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +47,8 @@ class Model:
     key_variable: str
     key_header: KeyHeader
     prices: Prices
+    # How much the model thinks. Without it, Claude Code decides.
+    thinking: Thinking | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +103,7 @@ class Assignment:
     prompt: str
     workspace: Path
     answer_file: str
+    needs_browser: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +130,8 @@ class Attempt:
     transcript: bytes
     answer: str | None
     detail: str = ""
+    # It stopped without an answer, so it was told once that nobody can answer and to finish.
+    told_to_go_on: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +146,7 @@ class ReviewRequest:
     key: str
     budget_usd: float
     minutes: float
+    needs_browser: bool = False
 
 
 OnCall = Callable[[Call], None]
@@ -247,8 +255,54 @@ class Judgement:
     detail: str
 
 
-AnyTask = Task | ProblemSet
+@dataclass(frozen=True, slots=True)
+class Brief:
+    id: str
+    kind: str
+    title: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class BriefSet:
+    id: str
+    title: str
+    briefs: tuple[Brief, ...]
+    fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
+class Look:
+    """What the automatic checks found on a page. They say nothing about its design."""
+
+    shown: bool
+    sideways: bool = False
+    faint: int = 0
+    errors: int = 0
+    outside: int = 0
+
+
+AnyTask = Task | ProblemSet | BriefSet
+
+
+class Stopped(Exception):
+    """The user stopped it. What is finished is saved."""
 
 
 class UserError(Exception):
-    """A problem the user can fix. The message is shown as is, so it must never hold a key."""
+    """A problem the user can fix. The message is shown as is, so it must never hold a key.
+
+    What to type next is kept apart, because the app has a button for it.
+    """
+
+    def __init__(self, problem: str, to_type_next: str = "") -> None:
+        super().__init__(f"{problem} {to_type_next}".rstrip())
+        self.problem = problem
+
+
+class LimitError(UserError):
+    """A spending limit that the user can raise."""
+
+    def __init__(self, limit: LimitName, problem: str, to_type_next: str) -> None:
+        super().__init__(problem, to_type_next)
+        self.limit = limit

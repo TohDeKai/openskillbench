@@ -3,15 +3,17 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Collection
+from enum import StrEnum
 from functools import partial
 from itertools import permutations
 from pathlib import Path
 from typing import Any
 
-from openskillsbench import repository
+from openskillsbench import designs, repository
 from openskillsbench.model import (
     AnyTask,
     Assignment,
+    BriefSet,
     Place,
     Planted,
     PlannedReview,
@@ -26,17 +28,41 @@ TASKS_FOLDER = Path(__file__).parent
 MIN_LINES_BETWEEN_BUGS = 4
 
 
+class Kind(StrEnum):
+    BUGS = "bugs"
+    PROBLEMS = "problems"
+    DESIGNS = "designs"
+
+
+def known_tasks() -> tuple[str, ...]:
+    return tuple(sorted(path.parent.name for path in TASKS_FOLDER.glob("*/task.json")))
+
+
+def kind_of(task_id: str) -> Kind:
+    """What a task is about. It reads little, and needs no download."""
+    about = _read_object(task_folder(task_id) / "task.json")
+    if "source" in about:
+        return Kind.PROBLEMS
+    return Kind.DESIGNS if "briefs" in about else Kind.BUGS
+
+
+def title_of(task_id: str) -> str:
+    return str(_read_object(task_folder(task_id) / "task.json").get("title", task_id))
+
+
 def task_folder(task_id: str) -> Path:
-    known = sorted(path.parent.name for path in TASKS_FOLDER.glob("*/task.json"))
+    known = known_tasks()
     if task_id not in known:
         raise UserError(f"There is no task called {task_id!r}. Choose one of: {', '.join(known)}.")
     return TASKS_FOLDER / task_id
 
 
 def load_task(task_id: str, problems: Collection[str] = ()) -> AnyTask:
-    folder = task_folder(task_id)
-    if source_of(folder):
+    folder, kind = task_folder(task_id), kind_of(task_id)
+    if kind is Kind.PROBLEMS:
         return read_problem_set(folder, problems)
+    if kind is Kind.DESIGNS:
+        return designs.read_briefs(folder, problems)
     if problems:
         raise UserError(f"The task {task_id!r} has no problems to choose, so leave `problems` out.")
     return read_task(folder)
@@ -52,6 +78,8 @@ def hand_out(task: AnyTask, folder: Path) -> Callable[[PlannedReview], Assignmen
     """Say what the agent gets for each planned review. Workspaces are made in this folder."""
     if isinstance(task, ProblemSet):
         return partial(assignment, task, folder)
+    if isinstance(task, BriefSet):
+        return partial(designs.assignment, task, folder)
     make_workspace(task, folder)
     same = Assignment(task.prompt, folder, "findings.json")
     return lambda planned: same
