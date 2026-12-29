@@ -9,7 +9,7 @@ Each review gets its own network and two containers.
 - **The agent's container** holds Claude Code, the task and one skill or none. Its network has no way out, so it reaches only the key proxy.
 - **The key proxy** holds the API key and is the only thing that talks to the provider. The key arrives through standard input, so it is in no container file, container environment variable or `docker inspect` output.
 
-No folder of your computer is mounted. Files are copied in and the results are copied out. The answers are never copied in. One exception is harmless: on programming problems, the stand-in model writes programs that look up the right answer. It is not a real model, so nothing is being measured then.
+No folder of your computer is mounted. Files are copied in and the results are copied out. The answers are never copied in. One exception is harmless: on programming problems and reported bugs, the stand-in model writes answers that are known to be right. It is not a real model, so nothing is being measured then.
 
 The proxy forwards only to the address and model in your settings. It refuses tools that run at the provider, links that the provider would fetch, and any request field it does not know, because some fields change the model or the price.
 
@@ -70,9 +70,25 @@ Bugs can share a spot, because reviews point at different lines for the same bug
 
 A saved run can be scored again after the answers improve, for example when a finding was right but on a line that nobody had listed. It cannot be scored again after a change to anything the model was shown.
 
+## Reported bugs, judged by trying out the fix
+
+In the review tasks, the model found nearly everything without help. So `bug-reports` asks for more than finding: the agent has to fix the bug, and the report says only what somebody saw. The bugs are of kinds that are said to be hard for a model, because the code looks right when it is read: timing, several systems, state, environment, logic and security. We do not know yet if they are hard for a real one.
+
+**Each bug has more than one place where it goes wrong, or an easy fix that opens another hole.** The report shows one sign of it. The project's `README.md` says how everything has to work, so nothing that is checked is a surprise.
+
+**Every check is proved.** For each bug we wrote fixes that are right and fixes that only look right. All 20 right ones pass, also when they are repeated ten times. All 33 wrong ones are refused, and so are the 12 projects as they were reported. For eight of the bugs there is a second right fix that works in another way, so that the checks do not accept only our own.
+
+**The answer is what changed in the project.** The files are compared with the ones that the agent got. Only text counts, up to 1 MB for each file and 16 MB together. A name that points outside the project is refused. The project's own tests are run as they were before, because the agent may have changed them.
+
+**The fix and the checks share one container.** They must, because the checks call the code of the fix. So a fix could be written to cheat, for example by changing how tests are reported. Each check runs in a process of its own, and one that ends without a clear pass counts as failed. That stops the simple tricks, which we tried. It would not stop a clever one, but the agent never sees the checks, and the results page shows every change.
+
+**The numbers are the same as for programming problems.** A gap counts by the same rule. The page advises 5 repeats, because there are few bugs.
+
 ## Programming problems, judged by running the program
 
 Three versions of a review task were too easy, so `hard-problems` does not depend on our own guess of what is hard. It takes the 80 problems that LiveCodeBench marks as hard, and leaves out seven. You measure which ones your model fails, and compare skills on those.
+
+The form lists the problems by title. The titles are in the file of 134 MB, so the app reads it once and keeps only the titles for as long as it is open. After a first round, a button in the form ticks what the model got wrong. It takes this from the saved results, and only from a round with a real model on every part. What the stand-in gets wrong is made up, and paying to compare skills on that would be a waste.
 
 Each try is one problem in its own sealed session. So one hard problem cannot use up the time or money of the others.
 
@@ -136,6 +152,8 @@ The app adds no package. It is Python's own web server, plain HTML and three sho
 
 **Stopping is clean.** This holds for the button, Ctrl-C and a closed terminal window. The app removes the container of the try that was running, and that try starts again later. Its cost so far stays in the total.
 
+**The badges in the table of numbers are plain differences.** They say how many percent a skill is above or below no skill, without asking if chance could do that. The calls at the top do ask. A note below the table says that a small difference can be luck. Two setups are compared only if they did the same tries, because in an unfinished run one may have had the easier part so far. From zero there is no percentage, so the badge says "up from 0". A difference that rounds to 0% gets no badge.
+
 **Results open as files.** The live pages in them come from a model and a stranger's skill. As files they are never served from the address of the app.
 
 **Every page brings its typefaces.** The two are built into the page, about 160 KB. So a results file looks the same on another computer, and nothing is asked from the internet.
@@ -151,7 +169,10 @@ A real bug that nobody planted would count against the review that found it. So 
 ## Known limits
 
 - **Neither task can show that a skill helps DeepSeek Flash.** Without a skill it already finds about 97% of the bugs, so there is almost nothing left to add. The tasks can still show what a skill costs, and whether it makes reviews worse.
-- **We do not know yet how hard the programming problems are for DeepSeek Flash.** No paid run has been done on them.
+- **We do not know yet how hard the reported bugs and the programming problems are for DeepSeek Flash.** No paid run has been done on them.
+- **The guess of the cost for reported bugs is not based on a real run.** It was made from the sizes of the projects.
+- **The projects with reported bugs are small.** They have a few files each, so they show little about finding the right place in a large one.
+- **We wrote the reported bugs ourselves.** They may be easier, or more alike, than those in real projects.
 - **The design task has been tried only in part.** Six pages were made on DeepSeek Flash. The limit of $0.25 stopped all six at $0.13 to $0.15, because the proxy sets aside the price of the longest possible answer before each call. The files are whole, but the agents had not said that they were done.
 - **Low thinking has not been compared with high thinking.** Nine heroes were made with low thinking on DeepSeek Flash, for $1.01. One of them reached the time limit of 15 minutes. We do not know what they would have cost, or how they would have looked, with more thinking.
 - **The app has been tried only with the stand-in model.** It uses the same steps as the command line, which has done real runs. A real provider and a real key have not been used through the app yet.

@@ -1,10 +1,10 @@
 # openskillsbench
 
-Compare two AI agent skills on the same task, against using no skill. The task is reviewing code with planted bugs, solving hard programming problems, or designing small web pages. You see how well each skill does and what each try costs. Everything runs on your own computer, with an API key from the provider you choose.
+Compare two AI agent skills on the same task, against using no skill. The task is reviewing code with planted bugs, fixing bugs that people reported, solving hard programming problems, or designing small web pages. You see how well each skill does and what each try costs. Everything runs on your own computer, with an API key from the provider you choose.
 
 You can use it in your browser or from the command line. Both do the same, and share the same saved runs.
 
-On DeepSeek Flash, both review tasks are too easy. Without a skill, it finds 5.8 of the 6 bugs in `refunds` and 17.4 of the 18 in `pauses`. The design task has been run with real skills. The programming problems have been tried only with the free stand-in model.
+On DeepSeek Flash, both review tasks are too easy. Without a skill, it finds 5.8 of the 6 bugs in `refunds` and 17.4 of the 18 in `pauses`. The design task has been run with real skills. The bug reports and the programming problems have been tried only with the free stand-in model.
 
 ## Try it for free
 
@@ -18,7 +18,7 @@ The app opens in your browser. Choose two skills, keep "Free stand-in", and pres
 
 ## Use the app
 
-1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, Codex and other agents on this computer, each with the start of its description. You can also paste a folder.
+1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, the Claude app, Codex and other agents on this computer, each with the start of its description. If you add a skill while the app is open, reload the page. You can also paste a folder.
 2. **Task.** Choose one, and for a design task the briefs. [The tasks](#check-first-that-the-task-is-not-too-easy) are listed below.
 3. **Model.** DeepSeek is filled in. For another provider, choose "Another model" and copy its address and prices from its documents. It must offer Anthropic's Messages API.
 4. **Limits.** Nothing starts yet. The next page shows a guess of the cost, and you press "Start" there.
@@ -42,7 +42,7 @@ uv run openskillsbench compare examples/deepseek.toml --stand-in
 To compare your own skills:
 
 1. Copy `examples/deepseek.toml` and open the copy.
-2. Under `skills`, put the paths of two skill folders. For a review task, both must be code review skills that can review uncommitted changes. For the programming problems, choose skills that help with writing code. For the web pages, choose design skills. A skill that needs GitHub or a pull request cannot do its work in the sandbox.
+2. Under `skills`, put the paths of two skill folders. For a review task, both must be code review skills that can review uncommitted changes. For the bug reports, choose debugging skills. For the programming problems, choose skills that help with writing code. For the web pages, choose design skills. A skill that needs GitHub or a pull request cannot do its work in the sandbox.
 3. Check the provider's address, the model name, the prices and the limits.
 4. Put your API key in the environment variable that the file names. This command keeps the key out of your shell history:
 
@@ -70,15 +70,43 @@ uv run openskillsbench compare my-settings.toml --no-skill-only
 
 An average of 2 to 4 of the 6 bugs leaves room to see a difference. If you get that, run the same command without `--no-skill-only`. It keeps these reviews and does the rest.
 
-There are five tasks. Name one under `task` in your settings:
+There are six tasks. Name one under `task` in your settings:
 
 | Task | What it holds | State |
 | --- | --- | --- |
 | `refunds` | 6 bugs | Ready, but too easy for DeepSeek Flash: it found 5.8 of 6 on average in five reviews |
 | `pauses` | 18 bugs | Too easy as well: 17.4 of 18 on average in five reviews. It works only with `--no-skill-only`, because a comparison needs six bugs |
+| `bug-reports` | 12 small projects, each with a bug that somebody reported | Not measured yet. You choose the ones your model fails, as described below |
 | `hard-problems` | 73 programming problems | Not measured yet. You choose the ones your model fails, as described below |
 | `heroes` | 10 briefs for one screen each | Nine made on DeepSeek Flash from the earlier briefs, with low thinking, for about $0.11 each. You are the judge, as described below |
 | `pages` | 10 briefs for whole web pages and components | Six pages made on DeepSeek Flash from the earlier briefs, for about $0.14 each. A limit cut all of them short |
+
+## Compare debugging skills
+
+The agent gets a small project and a report from somebody who saw that something is wrong, such as "Two customers were charged twice". The report says what people saw, not why. The agent has to find the cause and fix it. Hidden checks then try out the fixed project.
+
+There are two bugs of each kind, chosen because they are hard to see by reading the code:
+
+| Kind | Reports |
+| --- | --- |
+| Timing | Two customers were charged twice. The scanners freeze |
+| Several systems | Order 4127 is still "processing". No points for purchases in the app |
+| State | My sister's things are in my cart. The front page shows an old price |
+| Environment | The discount is gone at the checkout. No export since Tuesday |
+| Logic | We see different numbers for March. The download is not complete |
+| Security | A customer saw the invoice of another company. Somebody could still open our salary list |
+
+Each one has an easy fix that looks right and is not. For example, it may stop what was reported and leave the same fault in another place.
+
+1. In the app, choose "Bugs that people reported". "Only without a skill" is already ticked, so the first round shows which bugs your model fails. In a settings file, set `task = "bug-reports"` and `runs = 1`, and add `--no-skill-only` to the command.
+2. Open the results. They name the bugs that were not fixed.
+3. Go back to the form and press "Compare skills on these". It ticks only those bugs, sets 5 repeats and unticks "Only without a skill". In a settings file, copy the line that starts with `problems =`, set `runs = 5` and leave `--no-skill-only` out.
+
+**What it may cost.** Nobody has measured it. The app's guess for DeepSeek Flash is $0.20 to $1 for the first round, and $1.40 to $7.30 for 6 bugs with 5 repeats.
+
+**How many bugs to use.** We simulated a skill that raises the share of fixed bugs from 30% to 70%. With 6 bugs and 5 repeats, which is 90 tries, it was noticed about 7 times in 10. With 3 repeats, it was about 4 in 10. If your model fails only two or three bugs, only a very large difference would show.
+
+**What the result means.** These projects are small, with a few files each. In a large one, finding the right place is a bigger part of the work.
 
 ## Compare skills on hard programming problems
 
@@ -90,15 +118,21 @@ The agent writes a Python program for each problem. A judge then runs the progra
 	uv run openskillsbench download hard-problems
 	```
 
-2. In your settings, set `task = "hard-problems"` and `runs = 1`, and name two skills that help with writing code.
-3. Try every problem once without a skill:
+2. **First round: which problems are hard for your model?** In the app, choose two skills that help with writing code, "Hard programming problems" and your model. Leave the rest as it is. All 73 problems and "Only without a skill" are already ticked.
+3. Open the results. They name the problems your model got wrong.
+4. **Second round: do the skills help with those?** Go back to the form and press "Compare skills on these". It ticks only the problems your model got wrong, sets 3 repeats and unticks "Only without a skill". You can still change which ones are ticked under "Problems".
 
-	```bash
-	uv run openskillsbench compare my-settings.toml --no-skill-only
-	```
+The button appears only after a first round with a real model. What the free stand-in gets wrong is made up.
 
-4. The results page shows a line that starts with `problems =` and lists the ones your model failed. Copy it into your settings, above `[model]`.
-5. Set `runs = 3` and start again without `--no-skill-only`. This starts a new comparison, so the first round decides only which problems are used.
+On the command line, set `task = "hard-problems"` and `runs = 1` in your settings, and start the first round:
+
+```bash
+uv run openskillsbench compare my-settings.toml --no-skill-only
+```
+
+The results page shows a line that starts with `problems =`. Copy it into your settings, above `[model]`. Then set `runs = 3` and start again without `--no-skill-only`.
+
+**What it may cost.** Nobody has measured it. The app's guess for DeepSeek Flash is $1 to $5.50 for the first round, and $3 to $17 for 25 problems with 3 repeats. It stops at your spending limit.
 
 The problems are tried in a mixed order. If the spending limit stops the first round early, the ones that are done are still a fair sample. `openskillsbench report` makes the page from them.
 
@@ -166,10 +200,12 @@ The results page shows how often each setup had to be told, in the row "had to b
 
 Each comparison has its own folder in `runs/`, with `results.html`, `results.json` and every transcript. Git ignores `runs/`.
 
-- **Effectiveness** is the average number of planted bugs found, out of six. For a task that is being measured, it is out of all its bugs. For programming problems, it is the number solved, out of all tries. For web pages, it is the number of rounds in which you put a setup first.
-- **A gap between bugs counts from 1.5.** The page calls anything smaller "too close to call".
-- **A gap between solved problems, or between your choices, counts** if chance alone would give one as big less than 1 time in 60.
+- **Effectiveness** is the average number of planted bugs found, out of six. For a task that is being measured, it is out of all its bugs. For bug reports and programming problems, it is the number fixed or solved, out of all tries. For web pages, it is the number of rounds in which you put a setup first.
+- **In a review, a gap between bugs counts from 1.5.** The page calls anything smaller "too close to call".
+- **A gap between fixed bugs, solved problems or your choices counts** if chance alone would give one as big less than 1 time in 60.
 - **One task and one model** cannot show that a skill is better in general.
+
+In "The numbers" on the results page, a badge beside each number compares the skill with no skill, such as "9% cheaper". Green is better and red is worse. With few repeats, a small difference can be luck.
 
 To score a saved comparison again for free, run `uv run openskillsbench report runs/<folder>`. This works only while the task and its instructions are the same. After a change to those, the old results page stays as it was.
 

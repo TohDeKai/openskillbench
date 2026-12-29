@@ -4,8 +4,10 @@ import io
 import subprocess
 import tarfile
 import time
+from collections.abc import Callable, Mapping
 from contextlib import suppress
-from pathlib import Path
+from dataclasses import dataclass
+from pathlib import Path, PurePath, PurePosixPath
 from typing import IO
 
 from openskillsbench.model import UserError
@@ -63,6 +65,22 @@ def pack(source: Path, name: str) -> bytes:
     return stream.getvalue()
 
 
+def pack_files(files: Mapping[str, bytes]) -> bytes:
+    """The same for files that are not on this computer, so that their names cannot do harm here."""
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.GNU_FORMAT) as archive:
+        folders = {folder for name in files for folder in PurePosixPath(name).parents}
+        for folder in sorted(folders - {PurePosixPath(".")}):
+            info = tarfile.TarInfo(str(folder))
+            info.type, info.mode = tarfile.DIRTYPE, 0o755
+            archive.addfile(_owned_by_user(info))
+        for name, content in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            archive.addfile(_owned_by_user(info), io.BytesIO(content))
+    return stream.getvalue()
+
+
 def _owned_by_user(info: tarfile.TarInfo) -> tarfile.TarInfo:
     return info.replace(uid=CONTAINER_USER, gid=CONTAINER_USER, uname="", gname="", deep=False)
 
@@ -81,6 +99,51 @@ def read_file(container: str, path: str, limit: int) -> str | None:
             raise UserError(f"Docker could not copy out {path}: {problem}") from None
         finally:
             process.kill()
+
+
+# Reading stops here, whatever is in the folder.
+MAX_FOLDER_BYTES = 4 * 1024**3
+
+
+@dataclass(frozen=True, slots=True)
+class FolderCopy:
+    """What was read of a folder. Files that are too large to read have only a name."""
+
+    files: dict[str, bytes]
+    names: frozenset[str]
+    is_whole: bool
+
+
+def read_folder(
+    container: str, path: str, keep: Callable[[PurePath], bool], *, largest: int, limit: int
+) -> FolderCopy:
+    """Read the files in this folder that `keep` wants, up to `limit` bytes in all.
+
+    A file that is too large is left out, and does not count. An agent may have made one to try
+    things out, and that must not keep its fix from being read.
+    """
+    files: dict[str, bytes] = {}
+    names: set[str] = set()
+    with attach("cp", f"{container}:{path}/.", "-") as process:
+        try:
+            with tarfile.open(fileobj=pipe(process.stdout), mode="r|") as archive:
+                for member in archive:
+                    if member.offset > MAX_FOLDER_BYTES:
+                        return FolderCopy(files, frozenset(names), is_whole=False)
+                    name = PurePosixPath(member.name)
+                    if not member.isreg() or not keep(name):
+                        continue
+                    names.add(str(name))
+                    is_small = member.size <= min(largest, limit)
+                    if is_small and (file := archive.extractfile(member)):
+                        files[str(name)] = file.read()
+                        limit -= member.size
+        except tarfile.ReadError:
+            problem = pipe(process.stderr).read().decode("utf-8", "replace").strip()
+            raise UserError(f"Docker could not copy out {path}: {problem}") from None
+        finally:
+            process.kill()
+    return FolderCopy(files, frozenset(names), is_whole=True)
 
 
 def remove_labelled(label: str) -> list[str]:

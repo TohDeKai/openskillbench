@@ -6,7 +6,10 @@ agent that stops without its answer gets one reply, and then has to manage.
 
 from __future__ import annotations
 
+from openskillsbench.model import WHOLE_PROJECT
+
 NOBODY = "Nobody can answer questions, so decide for yourself what is not said here."
+REPLY = "Nobody can answer. Decide for yourself what is still open, and finish the work."
 # The sandbox writes this line between what the agent did before the reply and after it.
 MARK = '{"type": "openskillsbench", "subtype": "told to go on"}'
 
@@ -16,10 +19,9 @@ def with_notice(prompt: str) -> str:
 
 
 def reply(answer_file: str) -> str:
-    return (
-        "Nobody can answer. Decide for yourself what is still open, and finish the work. It is "
-        f"done when `{answer_file}` is saved."
-    )
+    is_project = answer_file == WHOLE_PROJECT
+    done = "your changes to the project are" if is_project else f"`{answer_file}` is"
+    return f"{REPLY} It is done when {done} saved."
 
 
 def was_told(transcript: bytes) -> bool:

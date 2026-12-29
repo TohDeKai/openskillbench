@@ -8,7 +8,9 @@ from html import escape
 from openskillsbench.app.layout import Frame, band, day, document, host, name_of_model, text
 from openskillsbench.compare import Preview
 from openskillsbench.designs.summary import fewest_rounds
-from openskillsbench.model import BriefSet, ProblemSet
+from openskillsbench.model import BriefSet, CaseSet, TestedTask
+from openskillsbench.page import count
+from openskillsbench.problems.summary import wording_of
 from openskillsbench.results import money
 from openskillsbench.runs import spent
 
@@ -62,8 +64,9 @@ def _steps(plan: Preview) -> Iterator[str]:
         )
         rounds = f"{plan.rounds} round{'' if plan.rounds == 1 else 's'}"
         yield f"You rank {rounds} of three pages, without knowing who made them.{first_look}"
-    elif isinstance(order.task, ProblemSet):
-        yield "Hidden tests check every solution."
+    elif isinstance(order.task, TestedTask):
+        answer = "fix" if isinstance(order.task, CaseSet) else "solution"
+        yield f"Hidden tests check every {answer}."
     else:
         yield "Each review is checked against the bugs that were planted."
     yield "You see how each one did, and what it cost."
@@ -74,7 +77,10 @@ def _facts(plan: Preview) -> Iterator[tuple[str, str]]:
     limits, model = order.settings.limits, order.settings.model
     thinking = f", {model.thinking} thinking" if model.thinking else ""
     where = "" if order.stand_in else f" at {host(model)}"
-    yield "Task", text(order.task.title)
+    parts = ""
+    if isinstance(order.task, TestedTask):
+        parts = f", {count(len(order.task.problems), wording_of(order.task).part)}"
+    yield "Task", text(f"{order.task.title}{parts}")
     yield "Model", text(f"{name_of_model(model.name, order.stand_in)}{where}{thinking}")
     yield (
         "Limits for each try",

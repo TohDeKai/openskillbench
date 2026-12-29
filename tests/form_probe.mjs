@@ -32,6 +32,9 @@ const SEEN = `(() => {
     inView: !on || (row.top >= box.top - 1 && row.bottom <= box.bottom + 1),
     listInView: !list || box.bottom <= innerHeight + 1,
     bold: document.querySelectorAll("[role=option] i, [role=option] small b").length,
+    runs: runs.value, set: read(document.querySelector(".choice:has(>.pick :checked) [data-runs]+p")),
+    only: [...document.querySelectorAll(".choice:has(>.pick :checked) [name=only]:checked")]
+      .map((it) => it.value),
     folds: [...document.querySelectorAll("[data-says]")].filter((it) => it.offsetParent)
       .map((it) => read(it.querySelector("summary span"))),
   };

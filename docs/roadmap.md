@@ -25,7 +25,7 @@ Phases 1 and 2 are built, and both gates pass on Kai’s Mac. Phase 3 has starte
 | --- | --- | --- | --- | --- | --- |
 | **Now: MVP** | 1. Safe runner | Claude Code reviews code in a sealed container | Done | None | 20 to 40 minutes |
 | | 2. Task, scoring and results | One command runs a full comparison on a stand-in model | Done | None | 20 to 40 minutes |
-| | 3. Real comparison | Your two skills, measured | In progress: the first design comparison is done, and the programming problems are ready for a real model | Problems: $1 to $5.50 to measure, then about $2.50 to $13.50 to compare. Designs: about $1.25 for 9 whole pages, from six real ones. 9 heroes with low thinking cost $1.01, so all 90 would cost about $10 | Under 15 minutes |
+| | 3. Real comparison | Your two skills, measured | In progress: the first design comparison is done, and the reported bugs and programming problems are ready for a real model | Reported bugs, a rough guess: $0.20 to $1 to measure all 12, then $1.40 to $7.30 to compare on 6 of them. Problems: $1 to $5.50 to measure, then about $2.50 to $13.50 to compare. Designs: about $1.25 for 9 whole pages, from six real ones. 9 heroes with low thinking cost $1.01, so all 90 would cost about $10 | Under 15 minutes |
 | **Next** | 4. App | The same comparison without the command line | In progress: 4.1 is done, and 4.2, 4.3 and 4.8 in part | $2.50 to $9 | 2 to 3 hours |
 | **Later** | 5. Verdicts | “Better”, “worse” or “no clear difference”, from 20 tasks | Not started | $9 to $33 for each three-skill comparison | Set after phase 4 |
 | | 6. Sharing | Public results that others can repeat | Not started | Set later | Set later |
@@ -112,6 +112,8 @@ Costs money. Every step counts towards the $5 limit.
 | 3.3c Check the six | Dropped, because 3.3b left nothing to check | – | 3.3b | 0 |
 | 3.3d Build the programming problems | 73 hard contest problems can be tried, judged and compared, tested on the stand-in model | Claude | 3.3b | 0. Done |
 | 3.3e Measure the problems | Each problem is tried once without a skill, and the ones the model fails are known | Kai starts it | 3.3d | 73 tries |
+| 3.3f Build the reported bugs | 12 small projects with a bug report can be fixed, judged and compared, tested on the stand-in model | Claude | 3.3b | 0. Done |
+| 3.3g Measure the reported bugs | Each bug is tried once without a skill, and the ones the model fails are known | Kai starts it | 3.3f | 12 tries |
 | 3.4 Run the comparison | Two skills and no skill have tried the chosen problems, and the results page is filled in | Kai starts it | 3.3e | 180 tries for 20 problems with 3 runs |
 | 3.4a Build the design task | Ten briefs can be made, checked, judged blind and compared, tested on the stand-in model | Claude | – | 0. Done |
 | 3.4b First look at designs | Three heroes are made once by each setup. We can see that both skills load, that the model reads its screenshots, and what a hero costs | Kai starts it and judges 3 rounds | 3.4e | 9 heroes. Done, for $1.01. One reached the time limit |
@@ -165,7 +167,7 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 | Decision | Needed before | Recommendation |
 | --- | --- | --- |
 | How much to spend on measuring the problems | Task 3.3e | Start with the $1 limit. The order is mixed, so what is done by then is a fair sample. Raise it if the first results look useful |
-| Which two skills to compare on programming problems | Task 3.4 | `tdd-workflow` and `verification-loop` from ECC, which are already installed. The two review skills do not fit this task |
+| Which two skills to compare on programming problems, or on reported bugs | Task 3.4 | `tdd-workflow` and `verification-loop` from ECC, which are already installed. The two review skills do not fit this task |
 | How much the comparison may cost. The $5 limit may be too low for 180 tries | Task 3.4 | Decide with the real cost for each try from 3.3e |
 | How much the 90 heroes may cost | Task 3.4c | Decide with the real cost for each hero from 3.4b |
 | Make the repository private? It is public, along with the PRD’s note that authors will not be warned about poor results | Now | Private until the MVP is done |
@@ -188,6 +190,10 @@ The quick check is the only run size, so it becomes the default (F22). Keyboard 
 | The container can still reach the internet or this Mac | The safety test fails. It passes today, but a Docker update could change that | Fix it before any paid run |
 | One model call passes the spending limit. DeepSeek may raise the output limit that the estimate relies on | In 3.2, a call costs more than was set aside | The next call is refused, so the excess is one call. A small prepaid balance at the provider works as a second limit |
 | Reviews cost more than people will pay | Task 3.2 costs well over $0.08 a review | Try a cheaper model before starting phase 4 |
+
+## What changed on 29 December
+
+- **A new kind of task: reported bugs.** Kai asked for debugging or review tasks from a list of bugs that are hard for a model. There are 12, two of each kind: timing, several systems, state, environment, logic and security. The agent has to fix the bug, not only name it, because the review tasks showed that naming bugs is too easy for DeepSeek Flash. How hard these are for a real model is not known yet.
 
 ## What changed on 28 December
 

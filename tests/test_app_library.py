@@ -8,7 +8,14 @@ from test_runs import Reviewer, carry_out, make_order, make_work, start
 
 from openskillsbench import runs
 from openskillsbench.app import library
-from openskillsbench.app.library import MAX_ABOUT, Standing, installed_skills, past_runs
+from openskillsbench.app.library import (
+    MAX_ABOUT,
+    Measured,
+    Standing,
+    installed_skills,
+    measured,
+    past_runs,
+)
 from openskillsbench.designs.choices import Choices, save_choices
 
 
@@ -42,6 +49,39 @@ def test_skills_are_found_where_agents_and_their_plugins_keep_them(tmp_path: Pat
 
     assert found == expected
     assert old not in found.values()
+
+
+def test_skills_from_the_claude_app_are_found_too(tmp_path: Path) -> None:
+    app = tmp_path / library.CLAUDE_APP
+    plugins, uploads = app / "account/person/rpm", app / "skills-plugin/person/account"
+    left_behind = add_skill(plugins / "plugin_03/skills/gone")
+    expected = {
+        "caveman (caveman plugin)": add_skill(plugins / "plugin_01/skills/caveman"),
+        # Some plugins are one skill, without a folder for it.
+        "humanizer (humanizer plugin)": add_skill(plugins / "plugin_02"),
+        "own (Claude app)": add_skill(uploads / "skills/own"),
+    }
+    # The app knows some plugins only by a code. Their own files have the name.
+    listed = [{"id": "plugin_01", "name": "a4b36886"}, {"id": "plugin_02", "name": "humanizer"}]
+    about = plugins / "plugin_01/.claude-plugin/plugin.json"
+    about.parent.mkdir()
+    about.write_text('{"name": "caveman"}')
+    (plugins / "manifest.json").write_text(json.dumps({"plugins": listed}))
+
+    found = {skill.label: skill.folder for skill in installed_skills(tmp_path)}
+
+    assert found == expected
+    assert left_behind not in found.values()
+
+
+@pytest.mark.parametrize("text", ["", "[]", '{"plugins": [1]}', '{"plugins": [{"id": 1}]}'])
+def test_a_strange_list_of_the_claude_app_hides_no_other_skill(tmp_path: Path, text: str) -> None:
+    add_skill(tmp_path / ".claude/skills/polish")
+    plugins = tmp_path / library.CLAUDE_APP / "account/person/rpm"
+    plugins.mkdir(parents=True)
+    (plugins / "manifest.json").write_text(text)
+
+    assert [skill.label for skill in installed_skills(tmp_path)] == ["polish (Claude Code)"]
 
 
 def test_a_skill_comes_with_the_start_of_its_description(tmp_path: Path) -> None:
@@ -147,3 +187,45 @@ def test_equal_runs_in_one_folder_are_told_apart(tmp_path: Path) -> None:
     second = start(tmp_path, replace(order, stand_in=True))
 
     assert {it.id for it in past_runs(tmp_path / "runs")} == {first.id, second.id}
+
+
+def measure(tmp_path: Path, solved: dict[str, int], *, stand_in: bool = False) -> None:
+    """A round without a skill, with two tries at each part."""
+    order = make_order(tmp_path)
+    settings = replace(order.settings, task="hard-problems", problems=())
+    run = start(tmp_path, replace(order, settings=settings, stand_in=stand_in))
+    tries = [{"setup": setup, "problem": it} for it in solved for setup in ("none", "none", "a")]
+    # The other setups are there too, and say nothing about the model on its own.
+    setups = [{"id": "none", "times_solved": solved | {"untried": 0}}, {"id": "a"}]
+    (run.folder / "results.json").write_text(json.dumps({"setups": setups, "reviews": tries}))
+
+
+def test_what_a_model_got_wrong_without_a_skill_comes_from_its_newest_round(tmp_path: Path) -> None:
+    root = tmp_path / "runs"
+    measure(tmp_path, {"old": 0})
+    measure(tmp_path, {"always": 2, "sometimes": 1, "never": 0})
+    measure(tmp_path, {"made-up": 0}, stand_in=True)
+
+    model = make_order(tmp_path).settings.model.name
+    assert measured(past_runs(root)) == (Measured("hard-problems", model, ("sometimes", "never")),)
+
+
+@pytest.mark.parametrize("results", [None, "{", '{"setups": []}', '{"setups": 1, "reviews": 2}'])
+def test_a_round_without_readable_results_offers_nothing(
+    tmp_path: Path, results: str | None
+) -> None:
+    measure(tmp_path, {"never": 0})
+    (file,) = (tmp_path / "runs").glob("*/results.json")
+    file.unlink() if results is None else file.write_text(results)
+
+    assert measured(past_runs(tmp_path / "runs")) == ()
+
+
+def test_a_comparison_on_chosen_problems_is_no_first_round(tmp_path: Path) -> None:
+    measure(tmp_path, {"never": 0})
+    (file,) = (tmp_path / "runs").glob("*/run.json")
+    about = json.loads(file.read_text())
+    about["settings"]["problems"] = ["never"]
+    file.write_text(json.dumps(about))
+
+    assert measured(past_runs(tmp_path / "runs")) == ()

@@ -1,0 +1,36 @@
+The sales are read one at a time, but all lines are still put together into one text before it is
+written. That needs less memory than before, and still more with every sale.
+
+diff --git a/export/database.py b/export/database.py
+--- a/export/database.py
++++ b/export/database.py
+@@ -31,5 +31,7 @@ def connect(path):
+ 
+ 
+ def all_sales(connection):
+-    rows = connection.execute("SELECT day, id, shop, item, pieces, cents FROM sales")
+-    return [Sale(*row) for row in rows]
++    rows = connection.execute(
++        "SELECT day, id, shop, item, pieces, cents FROM sales ORDER BY day, id"
++    )
++    return (Sale(*row) for row in rows)
+diff --git a/export/job.py b/export/job.py
+--- a/export/job.py
++++ b/export/job.py
+@@ -17,10 +17,11 @@ class Summary:
+ def export_sales(database, target):
+     target = Path(target)
+     with closing(connect(database)) as connection:
+-        sales = sorted(all_sales(connection), key=lambda sale: (sale.day, sale.id))
+-    lines = [line_for(sale) for sale in sales]
+-    cents = sum(sale.cents for sale in sales)
+-    content = "\n".join([first_line(len(sales), cents), column_names(), *lines]) + "\n"
++        lines, cents = [], 0
++        for sale in all_sales(connection):
++            lines.append(line_for(sale))
++            cents += sale.cents
++    content = "\n".join([first_line(len(lines), cents), column_names(), *lines]) + "\n"
+     target.write_bytes(content.encode())
+     sha256 = hashlib.sha256(target.read_bytes()).hexdigest()
+-    return Summary(len(sales), cents, sha256)
++    return Summary(len(lines), cents, sha256)

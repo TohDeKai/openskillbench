@@ -9,11 +9,12 @@ from itertools import permutations
 from pathlib import Path
 from typing import Any
 
-from openskillsbench import designs, repository
+from openskillsbench import designs, fixes, repository
 from openskillsbench.model import (
     AnyTask,
     Assignment,
     BriefSet,
+    CaseSet,
     Place,
     Planted,
     PlannedReview,
@@ -30,6 +31,7 @@ MIN_LINES_BETWEEN_BUGS = 4
 
 class Kind(StrEnum):
     BUGS = "bugs"
+    FIXES = "fixes"
     PROBLEMS = "problems"
     DESIGNS = "designs"
 
@@ -43,6 +45,8 @@ def kind_of(task_id: str) -> Kind:
     about = _read_object(task_folder(task_id) / "task.json")
     if "source" in about:
         return Kind.PROBLEMS
+    if "cases" in about:
+        return Kind.FIXES
     return Kind.DESIGNS if "briefs" in about else Kind.BUGS
 
 
@@ -63,6 +67,8 @@ def load_task(task_id: str, problems: Collection[str] = ()) -> AnyTask:
         return read_problem_set(folder, problems)
     if kind is Kind.DESIGNS:
         return designs.read_briefs(folder, problems)
+    if kind is Kind.FIXES:
+        return fixes.read_cases(folder, problems)
     if problems:
         raise UserError(f"The task {task_id!r} has no problems to choose, so leave `problems` out.")
     return read_task(folder)
@@ -80,6 +86,8 @@ def hand_out(task: AnyTask, folder: Path) -> Callable[[PlannedReview], Assignmen
         return partial(assignment, task, folder)
     if isinstance(task, BriefSet):
         return partial(designs.assignment, task, folder)
+    if isinstance(task, CaseSet):
+        return partial(fixes.assignment, task, folder)
     make_workspace(task, folder)
     same = Assignment(task.prompt, folder, "findings.json")
     return lambda planned: same
@@ -113,18 +121,9 @@ def make_workspace(task: Task, folder: Path) -> None:
     answers = _read_object(task.folder / "answers.json")
     after = _finished(task.folder, _chosen(answers, [bug.id for bug in task.bugs]))
     message = _text(_read_object(task.folder / "task.json"), "commit")
-    repository.start(folder, _tree_files(task.folder / "before"), message)
+    repository.start(folder, repository.read_tree(task.folder / "before"), message)
     # The change stays staged because `git diff HEAD` leaves out new files that are not.
     repository.stage(folder, after)
-
-
-def _tree_files(root: Path) -> dict[str, bytes]:
-    paths = {path.relative_to(root): path for path in root.rglob("*") if path.is_file()}
-    return {
-        name.as_posix(): paths[name].read_bytes()
-        for name in sorted(paths)
-        if not any(part.startswith(".") or part == "__pycache__" for part in name.parts)
-    }
 
 
 def _chosen(answers: dict[str, Any], planted: Collection[str] | None) -> list[dict[str, Any]]:
@@ -137,7 +136,7 @@ def _chosen(answers: dict[str, Any], planted: Collection[str] | None) -> list[di
 
 def _finished(folder: Path, bugs: list[dict[str, Any]]) -> dict[str, bytes]:
     """The project with the change, and with these bugs in it."""
-    files = _tree_files(folder / "before") | _tree_files(folder / "change")
+    files = repository.read_tree(folder / "before") | repository.read_tree(folder / "change")
     for bug in bugs:
         for edit in bug["edits"]:
             name = _text(edit, "file")
@@ -165,7 +164,7 @@ def _find(lines: list[str], wanted: list[str], name: str) -> int:
 def _fingerprint(folder: Path, prompt: str, commit: str, project: dict[str, bytes]) -> str:
     """Cover what the model gets to see, so that better answers can score a saved run again."""
     parts = {"prompt": prompt.encode(), "commit": commit.encode()}
-    for tree, files in (("before", _tree_files(folder / "before")), ("after", project)):
+    for tree, files in (("before", repository.read_tree(folder / "before")), ("after", project)):
         parts |= {f"{tree}/{name}": data for name, data in files.items()}
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in parts.items()}
     return hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()

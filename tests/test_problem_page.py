@@ -78,6 +78,8 @@ def test_measuring_shows_which_problems_leave_room_for_a_skill(tmp_path: Path) -
     assert "solved 1 of 2 problems every time it tried" in text
     assert "problems = [&quot;largest&quot;]" in text
     assert "That is few, so only a very large difference" in text
+    assert "tick only these under “Problems” in the app, and set Repeats to 3." in text
+    assert "A button there does both for you." in text
     assert "against" not in text.split("Which problems were solved")[0]
     assert "quick" not in text.split("Which problems were solved")[1].split("Every try")[0]
 
@@ -114,5 +116,15 @@ def test_the_page_counts_the_tries_that_had_to_be_told_to_go_on(tmp_path: Path) 
 
     text = text_of(page_of(run, task))
 
-    assert "Tries where it had to be told to go on 2 of 2 0 of 2 0 of 2" in text
+    assert "Tries where it had to be told to go on 2 of 2 up from 0 0 of 2 0 of 2" in text
     assert text.count("Told to go on") == 2
+
+
+def test_made_up_numbers_promise_no_button_in_the_app(tmp_path: Path) -> None:
+    task = problem_files.small_set(tmp_path)
+    run = finish(tmp_path, task, lambda planned: False)
+
+    text = text_of(page_of(replace(run, stand_in=True), task))
+
+    assert "tick only these under “Problems” in the app" in text
+    assert "A button there" not in text

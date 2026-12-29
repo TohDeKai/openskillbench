@@ -1,15 +1,25 @@
-"""The git repository that the agent works in."""
+"""The files of a project, and the git repository that the agent works in."""
 
 from __future__ import annotations
 
 import os
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from openskillsbench.model import UserError
 
 _COMMIT_DATE = "2026-03-02T09:00:00+00:00"
 _AUTHOR = ("Sam Rivera", "sam@example.com")
+
+
+def read_tree(root: Path) -> dict[str, bytes]:
+    """Every file below this folder, by its path in it. Hidden ones and Python's cache are not."""
+    paths = {path.relative_to(root): path for path in root.rglob("*") if path.is_file()}
+    return {name.as_posix(): paths[name].read_bytes() for name in sorted(paths) if is_kept(name)}
+
+
+def is_kept(path: PurePath) -> bool:
+    return not any(part.startswith(".") or part == "__pycache__" for part in path.parts)
 
 
 def start(folder: Path, files: dict[str, bytes], message: str) -> None:

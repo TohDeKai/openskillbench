@@ -1,0 +1,15 @@
+The guest’s cart is emptied when somebody logs out. For a new account it is the same object as the
+saved cart, so the person who logs out loses everything. Switching accounts still mixes them.
+
+diff --git a/cart/service.py b/cart/service.py
+--- a/cart/service.py
++++ b/cart/service.py
+@@ -43,6 +43,8 @@ class CartService:
+ 
+     def log_out(self, session):
+         self._users.pop(session, None)
++        self._guests.get(session, {}).clear()
++        self._summaries.pop(session, None)
+ 
+     def check_out(self, session):
+         bought = self.items(session)

@@ -1,0 +1,28 @@
+The order is set to processing before the payment is made. The number of the payment is still saved
+too late, so an early event finds no order.
+
+diff --git a/shop/orders.py b/shop/orders.py
+--- a/shop/orders.py
++++ b/shop/orders.py
+@@ -29,8 +29,8 @@ class Orders:
+ 
+     def start_payment(self, order_id, payment):
+         self._connection.execute(
+-            "UPDATE orders SET payment = ?, status = ? WHERE id = ?",
+-            (payment, PROCESSING, order_id),
++            "UPDATE orders SET payment = ? WHERE id = ?",
++            (payment, order_id),
+         )
+ 
+     def set_status(self, order_id, status):
+diff --git a/shop/service.py b/shop/service.py
+--- a/shop/service.py
++++ b/shop/service.py
+@@ -19,6 +19,7 @@ class Shop:
+         order = self._orders.get(order_id)
+         if order is None or order.status in (PAID, PROCESSING):
+             raise ValueError(f"Order {order_id} cannot be paid now.")
++        self._orders.set_status(order_id, PROCESSING)
+         payment = self._provider.create_payment(order_id, order.cents)
+         self._orders.start_payment(order_id, payment)
+ 

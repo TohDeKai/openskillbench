@@ -1,0 +1,15 @@
+Everybody sees the same number now, but it is the month in UTC. The books are kept in the time zone
+of the shop, so orders around midnight are still in the wrong month.
+
+diff --git a/revenue/dashboard.py b/revenue/dashboard.py
+--- a/revenue/dashboard.py
++++ b/revenue/dashboard.py
+@@ -25,7 +25,7 @@ class Dashboard:
+ 
+     def month(self, year, month, viewer_zone):
+         zone = ZoneInfo(viewer_zone)
+-        start, end = month_in(zone, year, month)
++        start, end = month_in(ZoneInfo("UTC"), year, month)
+         orders = tuple(
+             Order(number, cents, shown_in(zone, placed_at))
+             for number, placed_at, cents in orders_between(self._connection, start, end)

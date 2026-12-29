@@ -14,7 +14,13 @@ from openskillsbench import runs, sandbox
 from openskillsbench.app import form
 from openskillsbench.app.comparison import Comparison
 from openskillsbench.app.form import FormError, Offer, Values, Wanted
-from openskillsbench.app.library import PastRun, Standing, installed_skills, past_runs
+from openskillsbench.app.library import (
+    PastRun,
+    Standing,
+    installed_skills,
+    measured,
+    past_runs,
+)
 from openskillsbench.app.ranking import Ranking
 from openskillsbench.compare import Preview, check_ready, make_order, preview
 from openskillsbench.model import Limits, Model, Skill, UserError
@@ -62,7 +68,7 @@ class Session:
 
     def offer(self, past: tuple[PastRun, ...]) -> Offer:
         used = (it.run.settings.model for it in past if it.run and not it.run.stand_in)
-        return form.make_offer(installed_skills(self.home), used)
+        return form.make_offer(installed_skills(self.home), used, measured(past))
 
     def key_source(self, model: Model) -> str:
         """Where the key of this model comes from, in words for the page."""
@@ -109,10 +115,10 @@ class Session:
             task = load_task(settings.task, settings.problems)
             check_ready(task, settings.runs, only)
         except UserError as error:
-            has_problems = kind_of(settings.task) is Kind.PROBLEMS
+            fields = {Kind.PROBLEMS: "part", Kind.FIXES: "part"}
             must_measure = "--no-skill-only" in str(error)
             said = f"{error.problem} {MEASURE_FIRST}" if must_measure else error.problem
-            raise FormError({"problems" if has_problems else "task": said}) from None
+            raise FormError({fields.get(kind_of(settings.task), "task"): said}) from None
         try:
             sandbox.check_docker()
             order = make_order(settings, setups, task, made_up=wanted.made_up)

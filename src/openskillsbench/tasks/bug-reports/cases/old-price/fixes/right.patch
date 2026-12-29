@@ -1,0 +1,47 @@
+A change now forgets every answer that it can alter: the product, the category it was in and the one
+it goes to, and the front page in every length. All ways to change something go through the same
+step.
+
+diff --git a/catalogue/cache.py b/catalogue/cache.py
+--- a/catalogue/cache.py
++++ b/catalogue/cache.py
+@@ -11,3 +11,7 @@ class Cache:
+ 
+     def forget(self, key):
+         self._kept.pop(key, None)
++
++    def forget_all(self, start):
++        for key in [key for key in self._kept if key.startswith(start)]:
++            self.forget(key)
+diff --git a/catalogue/catalogue.py b/catalogue/catalogue.py
+--- a/catalogue/catalogue.py
++++ b/catalogue/catalogue.py
+@@ -22,16 +22,24 @@ class Catalogue:
+     def save(self, product):
+         if product.cents <= 0:
+             raise ValueError("A product needs a price above zero.")
++        before = self._database.get(product.id)
+         self._database.save(product)
+-        self._cache.forget(f"product:{product.id}")
+-        self._cache.forget(f"category:{product.category}")
++        self._changed(before, product)
+ 
+     def remove(self, product_id):
++        before = self._database.get(product_id)
+         self._database.remove(product_id)
+-        self._cache.forget(f"product:{product_id}")
++        self._changed(before)
+ 
+     def change_prices(self, category, percent):
+         for product in self._database.in_category(category):
+             cents = round(product.cents * (100 + percent) / 100)
+             self._database.save(replace(product, cents=cents))
+-        self._cache.forget(f"category:{category}")
++            self._changed(product)
++
++    def _changed(self, *versions):
++        """Forget every answer that one of these versions of a product is in, or could be in."""
++        for product in filter(None, versions):
++            self._cache.forget(f"product:{product.id}")
++            self._cache.forget(f"category:{product.category}")
++        self._cache.forget_all("cheapest:")

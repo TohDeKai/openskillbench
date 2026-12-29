@@ -10,6 +10,8 @@ Thinking = Literal["low", "medium", "high", "xhigh", "max"]
 KeyHeader = Literal["x-api-key", "bearer"]
 SetupId = Literal["none", "a", "b"]
 LimitName = Literal["total", "per_review"]
+# As the answer file, it means that every change in the project is the answer.
+WHOLE_PROJECT = "."
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,12 +240,37 @@ class ProblemSet:
     fingerprint: str
 
 
+@dataclass(frozen=True, slots=True)
+class Case:
+    """A project with a bug in it, and a report of what people saw."""
+
+    id: str
+    title: str
+    # The kind of bug, such as "Timing".
+    group: str
+    # For the results page only. The agent never gets to see it.
+    cause: str
+    folder: Path
+
+
+@dataclass(frozen=True, slots=True)
+class CaseSet:
+    id: str
+    title: str
+    problems: tuple[Case, ...]
+    is_chosen: bool
+    fingerprint: str
+
+
 class Result(StrEnum):
     SOLVED = "solved"
     WRONG = "wrong answer"
     SLOW = "too slow"
     CRASHED = "crashed"
     MISSING = "no program"
+    FIXED = "fixed"
+    NOT_FIXED = "not fixed"
+    UNCHANGED = "nothing changed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,6 +280,10 @@ class Judgement:
     tests: int
     slowest: float
     detail: str
+
+    @property
+    def is_solved(self) -> bool:
+        return self.result in (Result.SOLVED, Result.FIXED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,7 +313,9 @@ class Look:
     outside: int = 0
 
 
-AnyTask = Task | ProblemSet | BriefSet
+# Tasks of several parts, where hidden tests decide if each one is solved.
+TestedTask = ProblemSet | CaseSet
+AnyTask = Task | TestedTask | BriefSet
 
 
 class Stopped(Exception):

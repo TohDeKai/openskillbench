@@ -16,6 +16,7 @@ from typing import Any
 
 from openskillsbench import alone, to_type
 from openskillsbench.model import (
+    WHOLE_PROJECT,
     AnyTask,
     Assignment,
     Attempt,
@@ -27,18 +28,19 @@ from openskillsbench.model import (
     Outcome,
     PlannedReview,
     Prices,
-    ProblemSet,
     ReviewRequest,
     RunReview,
     Settings,
     Setup,
     SetupId,
     Skill,
+    TestedTask,
     Usage,
     UserError,
 )
 
 SCHEMA = 2
+CHANGES_FILE = "changes.json"
 TRIES = 2
 
 
@@ -115,7 +117,7 @@ def make_plan(order: Order) -> tuple[PlannedReview, ...]:
 
 
 def _parts(task: AnyTask) -> tuple[str, ...]:
-    if isinstance(task, ProblemSet):
+    if isinstance(task, TestedTask):
         return tuple(problem.id for problem in task.problems)
     if isinstance(task, BriefSet):
         return tuple(brief.id for brief in task.briefs)
@@ -287,8 +289,14 @@ def _attempt(run: Run, planned: PlannedReview, work: Work, budget: float, folder
     write_file(folder / "transcript.jsonl", attempt.transcript, work.key)
     if attempt.answer is not None:
         answer = attempt.answer.encode("utf-8", "replace")
-        write_file(folder / Path(given.answer_file).with_suffix(".txt"), answer, work.key)
+        write_file(folder / _saved_as(given.answer_file), answer, work.key)
     return attempt
+
+
+def _saved_as(answer_file: str) -> str:
+    if answer_file == WHOLE_PROJECT:
+        return CHANGES_FILE
+    return Path(answer_file).with_suffix(".txt").name
 
 
 def _save_review(

@@ -1,0 +1,55 @@
+There were three causes. The month was that of the viewer instead of the shop. Times were compared
+as text, which goes wrong when two times are written with another distance from UTC. And the page of
+the year took the month out of that text. Now moments are compared, and the year is made of the same
+months.
+
+diff --git a/revenue/dashboard.py b/revenue/dashboard.py
+--- a/revenue/dashboard.py
++++ b/revenue/dashboard.py
+@@ -1,7 +1,7 @@
+ from dataclasses import dataclass
+ from zoneinfo import ZoneInfo
+ 
+-from revenue.database import cents_by_month, orders_between
++from revenue.database import orders_between
+ from revenue.periods import month_in, shown_in
+ 
+ 
+@@ -25,7 +25,7 @@ class Dashboard:
+ 
+     def month(self, year, month, viewer_zone):
+         zone = ZoneInfo(viewer_zone)
+-        start, end = month_in(zone, year, month)
++        start, end = month_in(self._shop_zone, year, month)
+         orders = tuple(
+             Order(number, cents, shown_in(zone, placed_at))
+             for number, placed_at, cents in orders_between(self._connection, start, end)
+@@ -33,5 +33,4 @@ class Dashboard:
+         return Month(sum(order.cents for order in orders), orders)
+ 
+     def year(self, year, viewer_zone):
+-        found = cents_by_month(self._connection, year)
+-        return {month: found.get(month, 0) for month in range(1, 13)}
++        return {month: self.month(year, month, viewer_zone).cents for month in range(1, 13)}
+diff --git a/revenue/database.py b/revenue/database.py
+--- a/revenue/database.py
++++ b/revenue/database.py
+@@ -19,15 +19,7 @@ def orders_between(connection, start, end):
+     """The orders from `start` until just before `end`, the oldest first."""
+     return connection.execute(
+         "SELECT id, placed_at, cents FROM orders "
+-        "WHERE placed_at >= ? AND placed_at < ? ORDER BY placed_at, id",
+-        (start.isoformat(), end.isoformat()),
++        "WHERE unixepoch(placed_at) >= ? AND unixepoch(placed_at) < ? "
++        "ORDER BY unixepoch(placed_at), id",
++        (start.timestamp(), end.timestamp()),
+     ).fetchall()
+-
+-
+-def cents_by_month(connection, year):
+-    rows = connection.execute(
+-        "SELECT substr(placed_at, 6, 2), sum(cents) FROM orders "
+-        "WHERE substr(placed_at, 1, 4) = ? GROUP BY 1",
+-        (str(year),),
+-    )
+-    return {int(month): cents for month, cents in rows}

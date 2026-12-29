@@ -10,6 +10,8 @@ import pickle
 import re
 import zlib
 from collections.abc import Collection, Iterator
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -51,25 +53,62 @@ RETURNS = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _About:
+    """Which problems of a downloaded file a task takes."""
+
+    id: str
+    title: str
+    source: Source
+    difficulty: str
+    left_out: frozenset[str]
+
+
 def read_problem_set(folder: Path, chosen: Collection[str] = ()) -> ProblemSet:
     """Read the problems that this task takes from its downloaded file, or only the chosen ones."""
+    about = _read_about(folder)
+    known = _rows(about)
+    if unknown := sorted(set(chosen) - known.keys()):
+        raise UserError(f"The task {about.id!r} has no problem called {', '.join(unknown)}.")
+    problems = tuple(_problem(known[name]) for name in sorted(chosen or known))
+    fingerprint = _fingerprint(about.source, problems)
+    return ProblemSet(about.id, about.title, problems, bool(chosen), fingerprint)
+
+
+def read_titles(folder: Path) -> tuple[tuple[str, str], ...]:
+    """The name and the title of each problem, to choose from. They are read only once."""
+    about = _read_about(folder)
+    return _titles(about, about.source.file)
+
+
+@cache
+def _titles(about: _About, file: Path) -> tuple[tuple[str, str], ...]:
+    """The file is large, so what is needed from it is kept for as long as the program runs."""
+    rows = _rows(about)
+    return tuple((name, str(rows[name]["question_title"]).strip()) for name in sorted(rows))
+
+
+def _read_about(folder: Path) -> _About:
     try:
         about = json.loads((folder / "task.json").read_text(encoding="utf-8"))
-        title, difficulty = str(about["title"]), about["difficulty"]
-        left_out = frozenset(about["left_out"])
-        source = Source(**about["source"])
+        return _About(
+            folder.name,
+            str(about["title"]),
+            Source(**about["source"]),
+            str(about["difficulty"]),
+            frozenset(about["left_out"]),
+        )
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise UserError(f"The task in {folder} cannot be read: {error}.") from error
-    rows = (json.loads(line) for line in read_source(source, folder.name).splitlines())
-    known = {
+
+
+def _rows(about: _About) -> dict[str, dict[str, Any]]:
+    rows = (json.loads(line) for line in read_source(about.source, about.id).splitlines())
+    return {
         row["question_id"]: row
         for row in rows
-        if row["difficulty"] == difficulty and row["question_id"] not in left_out
+        if row["difficulty"] == about.difficulty and row["question_id"] not in about.left_out
     }
-    if unknown := sorted(set(chosen) - known.keys()):
-        raise UserError(f"The task {folder.name!r} has no problem called {', '.join(unknown)}.")
-    problems = tuple(_problem(known[name]) for name in sorted(chosen or known))
-    return ProblemSet(folder.name, title, problems, bool(chosen), _fingerprint(source, problems))
 
 
 def assignment(task: ProblemSet, folder: Path, planned: PlannedReview) -> Assignment:

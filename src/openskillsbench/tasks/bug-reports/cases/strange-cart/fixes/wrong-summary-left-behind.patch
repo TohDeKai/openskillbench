@@ -1,0 +1,15 @@
+The carts are right now. The summary at the top of the page is still kept for each session, so it
+shows the cart of whoever was there before.
+
+diff --git a/cart/service.py b/cart/service.py
+--- a/cart/service.py
++++ b/cart/service.py
+@@ -31,7 +31,7 @@ class CartService:
+         return self._summaries[session]
+ 
+     def log_in(self, session, user):
+-        guest = self._guests.get(session, {})
++        guest = self._guests.pop(session, {})
+         cart = self._saved.load(user)
+         if cart:
+             for item, pieces in guest.items():

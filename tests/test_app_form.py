@@ -9,7 +9,7 @@ from openskillsbench import settings as settings_file
 from openskillsbench.app import form
 from openskillsbench.app.form import DEEPSEEK, FormError, Offer, Values
 from openskillsbench.app.library import InstalledSkill
-from openskillsbench.model import Model, Prices, Settings
+from openskillsbench.model import Model, Prices, Settings, UserError
 
 OTHER = Model(
     address="https://models.example.com/v1",
@@ -18,7 +18,13 @@ OTHER = Model(
     key_header="bearer",
     prices=Prices(1.0, 2.0, 0.5, 4.0),
 )
+TITLES = (("3674", "nicer-arrays"), ("abc387_f", "Count Arrays"), ("arc195_b", "Uniform Sum"))
 EXAMPLE = Path(__file__).parent.parent / "examples/deepseek.toml"
+
+
+@pytest.fixture(autouse=True)
+def downloaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(form, "read_titles", lambda folder: TITLES)
 
 
 @pytest.fixture
@@ -98,10 +104,10 @@ def test_every_field_with_a_problem_says_what_to_do(
 def test_the_same_skill_twice_and_no_brief_are_refused(
     typed: dict[str, list[str]], offer: Offer
 ) -> None:
-    found = errors({**typed, "skill_b": typed["skill_a"], "brief": []}, offer)
+    found = errors({**typed, "skill_b": typed["skill_a"], "part": []}, offer)
 
     assert "same folder twice" in found["skill_b"]
-    assert "at least one brief" in found["brief"]
+    assert "at least one brief" in found["part"]
 
 
 def test_another_model_needs_a_safe_address_a_name_and_prices(
@@ -168,7 +174,7 @@ def test_the_form_of_a_saved_free_trial_and_of_a_task_with_problems_can_be_fille
 
     assert again.made_up
     assert again.only == "none"
-    assert again.settings.problems == ("abc387_f", "3674")
+    assert again.settings.problems == ("3674", "abc387_f")
 
 
 def test_the_form_of_a_saved_run_leaves_what_it_did_not_use_as_in_an_empty_form(
@@ -182,3 +188,65 @@ def test_the_form_of_a_saved_run_leaves_what_it_did_not_use_as_in_an_empty_form(
     assert len(switched.settings.problems) == 3
     assert not {"address", "name", "price_input"} & again.keys()
     assert again["send_key_as"] == ["x-api-key"]
+
+
+def parts_of(offer: Offer, task_id: str) -> list[str]:
+    return [part.id for task in offer.tasks if task.id == task_id for part in task.parts]
+
+
+@pytest.mark.parametrize("task", ["bug-reports", "hard-problems"])
+def test_all_parts_without_a_skill_are_measured_and_ticked_ones_are_compared(
+    typed: dict[str, list[str]], offer: Offer, tmp_path: Path, task: str
+) -> None:
+    every = parts_of(offer, task)
+    measured = form.read({**typed, "task": [task]}, offer, tmp_path)
+    ticked = {"part": [f"{task}/{name}" for name in every[:2]]}
+    some = form.read({**typed, **ticked, "task": [task]}, offer, tmp_path)
+    compared = form.read({**typed, "only": [], "task": [task]}, offer, tmp_path)
+
+    # Nobody knows yet which ones a model gets right without help, so that comes first.
+    assert (measured.only, measured.settings.problems) == ("none", ())
+    assert (some.only, some.settings.problems) == ("none", tuple(every[:2]))
+    assert (compared.only, compared.settings.problems) == (None, tuple(every))
+
+
+@pytest.mark.parametrize(("task", "part"), [("bug-reports", "bug"), ("hard-problems", "problem")])
+def test_a_part_must_be_ticked(
+    typed: dict[str, list[str]], offer: Offer, task: str, part: str
+) -> None:
+    found = errors({**typed, "task": [task], "part": ["heroes/passport"]}, offer)
+
+    assert found == {"part": f"Tick at least one {part}."}
+
+
+@pytest.mark.parametrize("task", ["bug-reports", "hard-problems"])
+@pytest.mark.parametrize("count", [0, 2])
+def test_the_form_of_a_saved_run_with_parts_asks_for_the_same_again(
+    typed: Values, offer: Offer, tmp_path: Path, count: int, task: str
+) -> None:
+    start = form.read(typed, offer, tmp_path).settings
+    saved = replace(start, task=task, problems=tuple(parts_of(offer, task)[:count]))
+
+    filled = form.fill(saved, offer, made_up=True, only=None)
+    again = form.read(filled, offer, tmp_path)
+
+    assert again.settings.problems == saved.problems
+    # Without names it can only have been measured.
+    assert again.only == ("none" if count == 0 else None)
+
+
+def test_problems_that_are_not_downloaded_yet_say_how_to_get_them(
+    typed: Values, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing(folder: Path) -> None:
+        raise UserError("They are not on this computer yet.")
+
+    monkeypatch.setattr(form, "read_titles", missing)
+    offer = form.make_offer((), ())
+
+    task = next(it for it in offer.tasks if it.id == "hard-problems")
+    assert (task.parts, task.missing) == ((), "They are not on this computer yet.")
+    # Loading the task then says so again, instead of asking for a tick that is not there.
+    folders = {"skill_a": ["/skills/a"], "skill_b": ["/skills/b"]}
+    wanted = form.read({**typed, **folders, "task": ["hard-problems"]}, offer, tmp_path)
+    assert wanted.settings.problems == ()

@@ -19,7 +19,7 @@ from openskillsbench.results import Comparison, Gap, Review, SetupResult, durati
 
 CSS = (Path(__file__).parent / "results.css").read_text()
 # A page without this mark was made with an older look, and can be made again.
-MARK = '<meta name="generator" content="openskillsbench, look 2">'
+MARK = '<meta name="generator" content="openskillsbench, look 3">'
 OUTCOMES = {
     Outcome.FINISHED: "Finished",
     Outcome.TIME_LIMIT: "Stopped at the time limit",
@@ -28,8 +28,6 @@ OUTCOMES = {
     Outcome.ERROR: "Failed",
 }
 COLOUR = {"more": "good", "fewer": "bad", "too close to call": "open"}
-
-type Row[R] = tuple[str, Callable[[R], object]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,20 +168,6 @@ def fold(name: str, heading: str, hint: str, body: str, tag: str = "h2") -> str:
 <span>{hint}</span></summary>{body}</details>"""
 
 
-def numbers[R: SetupResult[Any]](results: Sequence[R], each: str, rows: Iterable[Row[R]]) -> str:
-    """A table with a column for each setup."""
-    head = (each, *(text(result.setup.label) for result in results))
-    cells = [
-        (label, *(str(show(result)) if result.reviews else "–" for result in results))
-        for label, show in rows
-    ]
-    return table(f"{each}, for each setup", head, cells, "three")
-
-
-def loaded(result: SetupResult[Any]) -> str:
-    return f"{result.loaded} of {len(result.reviews)}" if result.setup.skill else "–"
-
-
 def table(caption: str, head: Sequence[str], rows: Iterable[Sequence[str]], kind: str) -> str:
     top = "".join(f'<th scope="col" role="columnheader">{cell}</th>' for cell in head)
     body = "".join(
@@ -198,11 +182,6 @@ def table(caption: str, head: Sequence[str], rows: Iterable[Sequence[str]], kind
     return f"""<table role="table" class="{kind}"><caption>{caption}</caption>
 <thead role="rowgroup"><tr role="row">{top}</tr></thead>
 <tbody role="rowgroup">{body}</tbody></table>"""
-
-
-def told_to_go_on(result: SetupResult[Any]) -> str:
-    told = result.told_to_go_on
-    return "–" if told is None else f"{told} of {len(result.reviews)}"
 
 
 def figures(review: Review[Any], *results: str) -> str:

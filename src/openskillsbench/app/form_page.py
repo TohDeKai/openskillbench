@@ -6,9 +6,22 @@ from collections.abc import Callable, Iterable, Mapping
 from html import escape
 from pathlib import Path
 
-from openskillsbench.app.form import OTHER, STAND_IN, Offer, OfferedTask, Values, first, model_id
+from openskillsbench.app.form import (
+    CAN_BE_MEASURED,
+    OTHER,
+    STAND_IN,
+    Offer,
+    OfferedTask,
+    Part,
+    Values,
+    first,
+    model_id,
+)
 from openskillsbench.app.layout import Frame, alert, band, document, host, text
+from openskillsbench.app.library import Measured
+from openskillsbench.fixes.page import BUGS
 from openskillsbench.model import Model
+from openskillsbench.problems.page import PROBLEMS
 from openskillsbench.settings import THINKING
 from openskillsbench.tasks import Kind
 
@@ -19,8 +32,13 @@ SCRIPT = "".join((HERE / name).read_text() for name in ("skill_picker.js", "setu
 KINDS = {
     Kind.DESIGNS: ("Design", "You rank the pages, with their makers hidden."),
     Kind.BUGS: ("Code review", "It counts the planted bugs that each one finds."),
+    Kind.FIXES: ("Debugging", "Hidden tests check every fix."),
     Kind.PROBLEMS: ("Programming", "Hidden tests check every solution."),
 }
+# What the parts of a task are called.
+PARTS = {Kind.DESIGNS: "Briefs", Kind.FIXES: "Bugs", Kind.PROBLEMS: "Problems"}
+# How often to try each part once it is known which ones a model gets wrong.
+REPEATS = {Kind.FIXES: BUGS.runs, Kind.PROBLEMS: PROBLEMS.runs}
 PRICES = (
     ("price_input", "Input"),
     ("price_cache_write", "Written to cache"),
@@ -165,26 +183,55 @@ def _tasks(fields: _Fields, offer: Offer) -> str:
         columns += f"""<div class="kind" role="group" aria-labelledby="{kind}">
 <h3 id="{kind}">{heading}</h3><p>{about}</p>{choices}</div>"""
     return f"""<fieldset class="ask"><legend>What should they do?</legend>{fields.error("task")}
-<div class="trio kinds">{columns}</div></fieldset>"""
+<div class="kinds">{columns}</div></fieldset>"""
 
 
 def _about_task(fields: _Fields, task: OfferedTask) -> str:
     if task.kind is Kind.DESIGNS:
-        ticks = "".join(
-            fields.tick("brief", f"{task.id}/{brief.id}", text(brief.title))
-            for brief in task.briefs
-        )
-        body = f"""<div class="ticks" role="group" aria-label="Briefs">{fields.error("brief")}
-{ticks}</div>"""
-        return fields.fold("Briefs", "{brief}", body, ("brief",))
+        return _parts(fields, task)
     alone = fields.tick(
         "only", task.id, "Only without a skill, to see first how hard this is for the model"
     )
-    if task.kind is Kind.PROBLEMS:
-        help_text = "The results of a comparison without a skill list the ones the model fails."
-        names = fields.text("problems", "Problems, by name", 'spellcheck="false" ', help_text)
-        return names + alone
-    return alone
+    if task.kind not in CAN_BE_MEASURED:
+        return alone
+    return _rounds(task) + _parts(fields, task) + alone
+
+
+def _rounds(task: OfferedTask) -> str:
+    """Say what to do first. After that round, offer to compare skills on what it found."""
+    if task.measured:
+        return "".join(_second_round(task, it) for it in task.measured)
+    return f"""<p>Nobody knows yet which {PARTS[task.kind].lower()} your model gets wrong. The first
+round finds out, without a skill. Then you compare skills on only those.</p>"""
+
+
+def _second_round(task: OfferedTask, found: Measured) -> str:
+    count, repeats = len(found.wrong), REPEATS[task.kind]
+    ids = escape(" ".join(f"{task.id}/{name}" for name in found.wrong))
+    return f"""<div class="round-two"><p>Without a skill, {text(found.model)} got {count} of these
+{len(task.parts)} wrong. That is where a skill can help.</p>
+<button type="button" data-tick="{ids}" data-runs="{repeats}" hidden>Compare skills on these
+{count}</button><p role="status" data-done="{count} are ticked, with {repeats} repeats."></p>
+</div>"""
+
+
+def _parts(fields: _Fields, task: OfferedTask) -> str:
+    heading = PARTS[task.kind]
+    is_chosen = first(fields.values, "task") == task.id
+    error = fields.error("part") if is_chosen else ""
+    if task.missing:
+        return error or f'<p class="missing">{text(task.missing)}</p>'
+    ticks = "".join(
+        fields.tick("part", f"{task.id}/{part.id}", _about_part(part)) for part in task.parts
+    )
+    body = f"""{error}<p class="quick"><button type="button" data-tick="*" hidden>Tick all</button>
+<button type="button" data-tick="" hidden>Tick none</button></p>
+<div class="ticks" role="group" aria-label="{heading}">{ticks}</div>"""
+    return fields.fold(heading, "{part}", body, ("part",) if is_chosen else ())
+
+
+def _about_part(part: Part) -> str:
+    return text(part.title) + (f" <small>{text(part.note)}</small>" if part.note else "")
 
 
 def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -> str:
@@ -205,7 +252,7 @@ def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -
         "never saved, and is gone when you close the app.",
     )
     return f"""<fieldset class="ask"><legend>Which model does the work?</legend>
-{fields.error("model")}<div class="trio models">
+{fields.error("model")}<div class="models">
 {fields.choice("model", STAND_IN, free)}{known}
 {fields.choice("model", OTHER, other, _other_model(fields))}
 <div class="for-key">{key}</div></div></fieldset>"""

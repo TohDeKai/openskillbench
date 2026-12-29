@@ -10,7 +10,7 @@ from openskillsbench.app import form
 from openskillsbench.app.form import DEEPSEEK
 from openskillsbench.app.form_page import form_page
 from openskillsbench.app.layout import Frame
-from openskillsbench.app.library import InstalledSkill
+from openskillsbench.app.library import InstalledSkill, Measured
 from openskillsbench.docker import pack
 
 FIELD, OTHER = "#skill_a", "#skill_b"
@@ -26,6 +26,7 @@ ABOUT = {
     "careful (Claude Code)": 'Checks <b>twice</b> & "thinks". ' + "It takes its time. " * 5,
     "review-agent (Codex)": "Reviews a change.",
 }
+WRONG = Measured("bug-reports", "flash", ("old-price", "month-totals"))
 USES = {
     "browse": [["click", FIELD], ["click", "review-agent"], ["click", FIELD]],
     "search": [["click", FIELD], ["type", "review"], ["type", " ecc"], ["press", "Enter"]],
@@ -53,6 +54,14 @@ USES = {
         ["click", "#per_review"],
         ["type", "1"],
     ],
+    "rounds": [
+        ["click", '[value="bug-reports"]'],
+        ["click", ".choice:has(>.pick :checked) [data-runs]"],
+        ["click", ".choice:has(>.pick :checked) .fold summary"],
+        ["click", '.choice:has(>.pick :checked) [data-tick=""]'],
+        ["click", '.choice:has(>.pick :checked) [data-tick="*"]'],
+        ["click", ".choice:has(>.pick :checked) .tick"],
+    ],
 }
 Seen = dict[str, list[dict[str, Any]]]
 HIGHLIGHTED_ROW = [0xD9, 0xEC, 0xE1]
@@ -74,7 +83,7 @@ def contrast(one: list[int], other: list[int]) -> float:
 
 def page(skills: tuple[str, ...]) -> str:
     known = [InstalledSkill(it, Path("/skills") / it, ABOUT.get(it, "")) for it in skills]
-    offer = form.make_offer(known, [DEEPSEEK])
+    offer = form.make_offer(known, [DEEPSEEK], [WRONG])
     values = {**form.first_values(offer), "skill_b": ["careful (Claude Code)"]}
     return form_page(Frame("/", "abc"), offer, values, lambda model: "")
 
@@ -222,6 +231,24 @@ def test_a_folded_part_says_what_is_in_it_and_keeps_up_with_changes(seen: Seen) 
     briefs, extra = seen["folds"][-1]["folds"]
     assert briefs.startswith("2 of 10. ") and "Halvorsen Pike" not in briefs
     assert "up to $0.50 and" not in extra
+
+
+@pytest.mark.docker
+def test_one_button_sets_up_the_second_round_and_others_tick_all_or_none(seen: Seen) -> None:
+    first, second, _, none, every, most = seen["rounds"]
+    assert first["folds"][0] == "All 12"
+    assert (first["only"], first["runs"]) == (["bug-reports"], "1")
+
+    assert second["folds"][0].startswith("2 of 12. ")
+    assert second["folds"][1].startswith("Repeats: 5.")
+    assert (second["only"], second["runs"]) == ([], "5")
+    assert "2 are ticked, with 5 repeats" in second["set"]
+    assert second["sent"] == 0
+
+    assert none["folds"][0] == "None of 12"
+    assert every["folds"][0] == "All 12"
+    assert most["folds"][0].startswith("11 of 12. ")
+    assert most["folds"][0].endswith(", and 6 more")
 
 
 def test_the_fields_still_suggest_skills_without_the_script() -> None:

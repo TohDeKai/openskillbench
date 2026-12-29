@@ -1,0 +1,77 @@
+The key is claimed in the database before any money moves, so only one worker can get past it. The
+claim is given back if no money was moved. Refunds work the same way. The claims have a table of
+their own, because the payments table of the live shop already exists.
+
+diff --git a/payments/ledger.py b/payments/ledger.py
+--- a/payments/ledger.py
++++ b/payments/ledger.py
+@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS payments (
+     refunded INTEGER NOT NULL DEFAULT 0
+ )
+ """
++CLAIMS = "CREATE TABLE IF NOT EXISTS claims (name TEXT PRIMARY KEY)"
+ COLUMNS = "id, key, order_id, cents, reference, refunded"
+ 
+ 
+@@ -30,6 +31,7 @@ class Ledger:
+     def __init__(self, path):
+         self._connection = sqlite3.connect(path, timeout=10, isolation_level=None)
+         self._connection.execute(TABLES)
++        self._connection.execute(CLAIMS)
+ 
+     def find(self, key):
+         return self._one("key = ?", key)
+@@ -37,6 +39,14 @@ class Ledger:
+     def get(self, payment_id):
+         return self._one("id = ?", payment_id)
+ 
++    def claim(self, name):
++        """Say that this worker does it. False if another one already said so."""
++        done = self._connection.execute("INSERT OR IGNORE INTO claims VALUES (?)", (name,))
++        return done.rowcount == 1
++
++    def give_back(self, name):
++        self._connection.execute("DELETE FROM claims WHERE name = ?", (name,))
++
+     def add(self, key, order_id, cents, reference):
+         self._connection.execute(
+             "INSERT INTO payments (key, order_id, cents, reference) VALUES (?, ?, ?, ?) "
+diff --git a/payments/service.py b/payments/service.py
+--- a/payments/service.py
++++ b/payments/service.py
+@@ -1,6 +1,6 @@
+ import logging
+ 
+-from payments.errors import AlreadyRefunded, UnknownPayment
++from payments.errors import AlreadyRefunded, PaymentInProgress, UnknownPayment
+ from payments.ledger import Ledger
+ 
+ log = logging.getLogger(__name__)
+@@ -18,16 +18,25 @@ class PaymentService:
+         if paid:
+             log.info("order %s was already paid with this key", paid.order_id)
+             return paid
+-        reference = self._provider.charge(order_id, cents)
++        reference = self._once(f"pay {key}", lambda: self._provider.charge(order_id, cents))
+         return self._ledger.add(key, order_id, cents, reference)
+ 
++    def _once(self, name, move):
++        if not self._ledger.claim(name):
++            raise PaymentInProgress("This payment is being made. Ask again in a moment.")
++        try:
++            return move()
++        except Exception:
++            self._ledger.give_back(name)
++            raise
++
+     def refund(self, payment_id):
+         payment = self._ledger.get(payment_id)
+         if payment is None:
+             raise UnknownPayment(f"There is no payment {payment_id}.")
+         if payment.refunded:
+             raise AlreadyRefunded(f"Payment {payment_id} was already refunded.")
+-        self._provider.refund(payment.reference)
++        self._once(f"refund {payment_id}", lambda: self._provider.refund(payment.reference))
+         self._ledger.mark_refunded(payment_id)
+ 
+     def total(self):

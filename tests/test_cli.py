@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 import problem_files
 import pytest
+from bug_files import make_task as make_bugs
 from design_files import finish, small_set
 from test_runs import make_order, start
 
@@ -132,7 +133,7 @@ def test_problems_must_be_chosen_and_be_enough_before_skills_are_compared(
     assert "Add --no-skill-only to see which ones it fails" in capsys.readouterr().err
 
     assert problems(*TRY, chosen='problems = ["sum", "largest"]') == 1
-    assert "With 2 problems and runs = 1" in capsys.readouterr().err
+    assert "With 2 problems and 1 repeat" in capsys.readouterr().err
 
     assert problems(*TRY, chosen='problems = ["sum", "sum"]') == 1
     assert "names the same problem twice" in capsys.readouterr().err
@@ -202,6 +203,30 @@ def test_problems_are_solved_judged_and_compared(
     assert solved == {"sum", "largest"}
     for review in results["reviews"]:
         assert review["skill_loaded"] == (review["setup"] != "none")
+    label = f"label=openskillsbench.run={run.name}"
+    assert not subprocess.check_output(["docker", "ps", "--all", "--quiet", "--filter", label])
+
+
+@pytest.mark.docker
+def test_measuring_bugs_judges_each_fix_and_shows_it(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_bugs(folder / "tasks/shop-bugs", "wrong-sum", "wrong-tax")
+    monkeypatch.setattr(tasks, "TASKS_FOLDER", folder / "tasks")
+    monkeypatch.chdir(folder)
+    Path("settings.toml").write_text(SETTINGS.replace('"refunds"', '"shop-bugs"'))
+
+    assert main([*TRY]) == 1
+    assert "Add --no-skill-only" in capsys.readouterr().err
+    assert main([*TRY, "--no-skill-only"]) == 0
+
+    assert re.search(
+        r"^ 2 of 2  No skill  wrong-(sum|tax): (not )?fixed  ", capsys.readouterr().out, re.M
+    )
+    [run] = (folder / "runs").iterdir()
+    page = (run / "results.html").read_text()
+    assert "Measuring the bugs" in page
+    assert page.count("<del>-    return a - b</del>") == 2
     label = f"label=openskillsbench.run={run.name}"
     assert not subprocess.check_output(["docker", "ps", "--all", "--quiet", "--filter", label])
 

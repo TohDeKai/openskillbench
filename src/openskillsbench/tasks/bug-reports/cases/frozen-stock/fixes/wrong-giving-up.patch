@@ -1,0 +1,22 @@
+A move that waits too long gives up with an error. The system does not freeze for ever, but people
+have to send their moves again.
+
+diff --git a/stock/service.py b/stock/service.py
+--- a/stock/service.py
++++ b/stock/service.py
+@@ -31,9 +31,13 @@ class StockService:
+             there = out_of.pieces(item)
+             if there < pieces:
+                 raise NotEnough(f"{source} has {there} of {item}, not {pieces}.")
+-            self._change(out_of, item, -pieces)
+-            with into.lock:
++            if not into.lock.acquire(timeout=1):
++                raise TimeoutError("The warehouse is busy. Try again.")
++            try:
++                self._change(out_of, item, -pieces)
+                 self._change(into, item, pieces)
++            finally:
++                into.lock.release()
+ 
+     def count(self, warehouse, item):
+         shelf = self._shelf(warehouse)

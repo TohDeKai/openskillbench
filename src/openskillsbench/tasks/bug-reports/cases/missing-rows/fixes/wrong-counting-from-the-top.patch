@@ -1,0 +1,63 @@
+The cursor is now how many orders were already shown. As long as nothing changes, every order comes
+once. But a new order moves all others down by one, so one comes twice, and a deleted one makes the
+next page skip one.
+
+diff --git a/orders/cursor.py b/orders/cursor.py
+--- a/orders/cursor.py
++++ b/orders/cursor.py
+@@ -8,8 +8,8 @@ class BadCursor(ValueError):
+     pass
+ 
+ 
+-def write_cursor(created_at):
+-    return base64.urlsafe_b64encode(json.dumps(created_at).encode()).decode()
++def write_cursor(start):
++    return base64.urlsafe_b64encode(json.dumps(start).encode()).decode()
+ 
+ 
+ def read_cursor(text):
+diff --git a/orders/database.py b/orders/database.py
+--- a/orders/database.py
++++ b/orders/database.py
+@@ -26,12 +26,12 @@ def connect(path):
+     return connection
+ 
+ 
+-def newest_orders(connection, customer, limit, before=None):
+-    """The newest orders of this customer, or the newest ones before a moment."""
++def newest_orders(connection, customer, limit, start=0):
++    """The newest orders of this customer, without the first few."""
+     rows = connection.execute(
+         "SELECT id, created_at, status, cents FROM orders "
+-        "WHERE customer = ? AND (? IS NULL OR created_at < ?) "
+-        "ORDER BY created_at DESC, id DESC LIMIT ?",
+-        (customer, before, before, limit),
++        "WHERE customer = ? AND status != ? "
++        "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
++        (customer, DRAFT, limit, start),
+     )
+     return [Order(*row) for row in rows]
+diff --git a/orders/pages.py b/orders/pages.py
+--- a/orders/pages.py
++++ b/orders/pages.py
+@@ -1,7 +1,7 @@
+ from dataclasses import dataclass
+ 
+ from orders.cursor import read_cursor, write_cursor
+-from orders.database import DRAFT, Order, newest_orders
++from orders.database import Order, newest_orders
+ 
+ 
+ @dataclass(frozen=True)
+@@ -11,8 +11,6 @@ class Page:
+ 
+ 
+ def page(connection, customer, size=50, after=None):
+-    before = read_cursor(after) if after else None
+-    found = newest_orders(connection, customer, size, before)
+-    orders = [order for order in found if order.status != DRAFT]
+-    is_last = len(orders) < size
+-    return Page(orders, None if is_last else write_cursor(orders[-1].created_at))
++    start = read_cursor(after) if after else 0
++    found = newest_orders(connection, customer, size + 1, start)
++    return Page(found[:size], write_cursor(start + size) if len(found) > size else None)

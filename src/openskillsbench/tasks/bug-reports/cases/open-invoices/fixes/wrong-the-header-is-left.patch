@@ -1,0 +1,51 @@
+Every page now asks whose invoice it is. But a customer can still send the header that is meant for
+staff, and then counts as any company they like.
+
+diff --git a/portal/app.py b/portal/app.py
+--- a/portal/app.py
++++ b/portal/app.py
+@@ -28,23 +28,29 @@ class Portal:
+                 return answer(request, user, *map(int, found.groups()))
+         return NOT_FOUND
+ 
++    def _invoice(self, user, number):
++        invoice = self._records.invoice(number)
++        if invoice and (user.is_staff or invoice.customer == user.customer):
++            return invoice
++        return None
++
+     def _list(self, request, user):
+-        customer = request.query.get("customer") or user.customer
++        customer = request.query.get("customer") if user.is_staff else user.customer
+         return Response(200, [as_json(it) for it in self._records.invoices(customer)])
+ 
+     def _show(self, request, user, number):
+-        invoice = self._records.invoice(number)
++        invoice = self._invoice(user, number)
+         return Response(200, as_json(invoice)) if invoice else NOT_FOUND
+ 
+     def _pdf(self, request, user, number):
+-        invoice = self._records.invoice(number)
++        invoice = self._invoice(user, number)
+         return Response(200, as_pdf(invoice)) if invoice else NOT_FOUND
+ 
+     def _send(self, request, user, number):
+         to = request.body.get("to", "")
+         if "@" not in to:
+             return Response(400, {"error": "Please give an email address."})
+-        invoice = self._records.invoice(number)
++        invoice = self._invoice(user, number)
+         if invoice is None:
+             return NOT_FOUND
+         self._outbox.append((to, as_pdf(invoice)))
+@@ -52,7 +58,9 @@ class Portal:
+ 
+     def _credit_note(self, request, user, number):
+         note = self._records.credit_note(number)
+-        return Response(200, as_json(note)) if note else NOT_FOUND
++        if note is None or self._invoice(user, note.invoice) is None:
++            return NOT_FOUND
++        return Response(200, as_json(note))
+ 
+     def _balance(self, request, user):
+         customer = user.customer or request.query.get("customer")

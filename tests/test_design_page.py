@@ -109,8 +109,10 @@ def test_the_checks_are_counted_and_kept_out_of_the_answer(tmp_path: Path) -> No
     page = reveal(run, task, {"none": 2, "a": 1, "b": 1})
 
     text = text_of(page)
-    assert "Fault: sideways scrolling on a phone 2 of 2 0 of 2 0 of 2" in text
-    assert "Fault: a page that could not be shown 0 of 2 0 of 2 1 of 2" in text
+    assert "Fault: sideways scrolling on a phone 2 of 2 up from 0 0 of 2 0 of 2" in text
+    assert (
+        "Fault: a page that could not be shown 0 of 2 100% fewer 0 of 2 100% fewer 1 of 2" in text
+    )
     assert "3 pieces of text have too little contrast" in text
     assert "No page to show" in text
     data = json.loads((run.folder / "results.json").read_text())
@@ -126,7 +128,7 @@ def test_faults_that_no_page_has_take_one_line_and_not_a_table(tmp_path: Path) -
     text = text_of(reveal(run, task, {"none": 1, "a": 1, "b": 1}))
 
     assert text.count("Fault: ") == 1
-    assert "Fault: text that is hard to read 2 of 2 0 of 2 0 of 2" in text
+    assert "Fault: text that is hard to read 2 of 2 up from 0 0 of 2 0 of 2" in text
     assert "Not found: sideways scrolling on a phone, a script that fails" in text
 
 
@@ -146,5 +148,5 @@ def test_who_had_to_be_told_to_go_on_is_shown_only_after_the_choice(tmp_path: Pa
     after = text_of(reveal(run, task, {"none": 1, "a": 1, "b": 1}))
 
     assert "told to go on" not in before.lower()
-    assert "Pages where it had to be told to go on 0 of 2 2 of 2 0 of 2" in after
+    assert "Pages where it had to be told to go on 0 of 2 2 of 2 up from 0 0 of 2" in after
     assert after.count("Told to go on") == 2

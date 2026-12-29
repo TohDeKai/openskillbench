@@ -6,6 +6,7 @@ import json
 import math
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from openskillsbench.model import Call, Outcome, PlannedReview, Setup, Skill
@@ -23,6 +24,8 @@ class Review[S]:
     score: S
     built_in_skills: tuple[str, ...]
     told_to_go_on: bool | None = None
+    # Where the answer of this try is saved.
+    folder: Path | None = None
 
     @property
     def loaded_skill(self) -> bool:
@@ -134,8 +137,8 @@ def read_review[S](run: Run, saved: SavedReview, score: S) -> Review[S]:
     with (saved.folder / "transcript.jsonl").open("rb") as transcript:
         built_in = built_in_skills(transcript, setup.skill)
     calls = read_calls(saved.folder)
-    told = saved.told_to_go_on
-    return Review(saved.planned, saved.outcome, saved.seconds, calls, score, built_in, told)
+    about = (saved.planned, saved.outcome, saved.seconds, calls, score, built_in)
+    return Review(*about, saved.told_to_go_on, saved.folder)
 
 
 def average(values: Iterable[float]) -> float | None:

@@ -1,0 +1,20 @@
+The number of a customer is the same everywhere now. But the offers still come out of a set, and the
+order of that is different in every process.
+
+diff --git a/offers/choice.py b/offers/choice.py
+--- a/offers/choice.py
++++ b/offers/choice.py
+@@ -1,3 +1,6 @@
++import hashlib
++
++
+ def offer_for(customer, campaign):
+     """The offer of this customer in this campaign."""
+     return campaign.offers[_number(customer, campaign.name) % len(campaign.offers)]
+@@ -5,4 +8,5 @@ def offer_for(customer, campaign):
+ 
+ def _number(customer, campaign):
+     """A number that looks random, but is always the same for a customer in a campaign."""
+-    return abs(hash((customer, campaign)))
++    digest = hashlib.sha256(f"{campaign}/{customer}".encode()).digest()
++    return int.from_bytes(digest[:8])

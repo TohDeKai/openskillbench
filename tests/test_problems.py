@@ -7,7 +7,7 @@ import problem_files
 import pytest
 
 from openskillsbench.model import Check, PlannedReview, Problem, ProblemSet, UserError
-from openskillsbench.problems import assignment, read_problem_set
+from openskillsbench.problems import assignment, read_problem_set, read_titles
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +27,24 @@ def problem(task: ProblemSet, name: str) -> Problem:
 
 def test_only_problems_of_the_wanted_kind_with_one_right_answer_are_read(small: ProblemSet) -> None:
     assert [problem.id for problem in small.problems] == ["largest", "sum"]
+
+
+def test_the_titles_to_choose_from_are_those_of_the_task_and_are_read_once(
+    tmp_path: Path, cache: Path
+) -> None:
+    folder = problem_files.make_task(tmp_path / "task", cache)
+
+    assert read_titles(folder) == (("largest", "Largest"), ("sum", "Sum"))
+    (file,) = cache.iterdir()
+    file.write_text("This would take a while to read again.")
+    assert read_titles(folder) == (("largest", "Largest"), ("sum", "Sum"))
+
+
+def test_titles_that_are_not_downloaded_yet_say_how_to_get_them(tmp_path: Path) -> None:
+    folder = problem_files.make_task(tmp_path / "task", tmp_path / "elsewhere")
+
+    with pytest.raises(UserError, match="not on this computer yet"):
+        read_titles(folder)
 
 
 def test_a_problem_is_read_with_its_text_samples_and_hidden_tests(small: ProblemSet) -> None:

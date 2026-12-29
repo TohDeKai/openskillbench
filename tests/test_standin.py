@@ -1,10 +1,14 @@
 import json
+import shutil
+import subprocess
 from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from openskillsbench import alone
+from bug_files import ADDS, make_task
+
+from openskillsbench import alone, fixes
 from openskillsbench.designs import prompt_for
 from openskillsbench.model import Brief, BriefSet, Model, Place, Planted, Prices, Task
 from openskillsbench.standin import QUESTION, stand_in
@@ -107,6 +111,28 @@ def test_a_page_is_made_for_the_brief_that_was_asked_for_and_looked_at() -> None
     assert "<h1>Thing 2</h1>" in blocks[1]["input"]["content"]
     assert "part &lt;2&gt;" in blocks[1]["input"]["content"]
     assert blocks[2]["input"]["command"].startswith("screenshot index.html ")
+
+
+def test_a_bug_is_fixed_with_a_known_fix_that_is_right_or_wrong(tmp_path: Path) -> None:
+    task = fixes.read_cases(make_task(tmp_path / "task", "wrong-sum"))
+    prompt, results = fixes.prompt_for(task.problems[0]), set()
+    with stand_in(task, PRICES) as (model, key):
+        for n in range(12):
+            steps = [ask(model, key, f"{n}", step, "", prompt) for step in range(4)]
+            blocks = [step["content"][0] for step in steps]
+            project = make_project(tmp_path / f"project-{n}", task.problems[0].folder)
+            command = blocks[1]["input"]["command"]
+            subprocess.run(["sh", "-c", command], cwd=project, check=True)
+            results.add((project / "shop/sums.py").read_text())
+
+    assert [block.get("name", "ends") for block in blocks] == ["Read", "Bash", "Bash", "ends"]
+    assert results == {ADDS, ADDS.replace("a + b", "abs(a - b)")}
+
+
+def make_project(folder: Path, case: Path) -> Path:
+    shutil.copytree(case / "project", folder)
+    subprocess.run(["git", "init", "--quiet"], cwd=folder, check=True)
+    return folder
 
 
 def test_it_sometimes_asks_a_question_first_but_only_with_a_skill() -> None:

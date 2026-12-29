@@ -13,12 +13,14 @@ from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from openskillsbench import alone, designs
+from openskillsbench import alone, designs, fixes
 from openskillsbench.designs.made_up import made_up_page
 from openskillsbench.model import (
     AnyTask,
     Brief,
     BriefSet,
+    Case,
+    CaseSet,
     Model,
     Place,
     Planted,
@@ -107,10 +109,12 @@ def stand_in(task: AnyTask, prices: Prices, seed: int = 0) -> Iterator[tuple[Mod
             server.shutdown()
 
 
-def _part(task: AnyTask, text: str) -> Task | Problem | Brief:
+def _part(task: AnyTask, text: str) -> Task | Problem | Case | Brief:
     """The part of the task that this conversation is about."""
     if isinstance(task, ProblemSet):
         return next(problem for problem in task.problems if prompt_for(problem) in text)
+    if isinstance(task, CaseSet):
+        return next(case for case in task.problems if fixes.prompt_for(case) in text)
     if isinstance(task, BriefSet):
         return next(brief for brief in task.briefs if designs.prompt_for(brief) in text)
     return task
@@ -127,10 +131,12 @@ def _texts(content: Any) -> Iterator[str]:
         yield from _texts(content.get("content"))
 
 
-def _plan(part: Task | Problem | Brief, skill: str, chance: random.Random) -> _Review:
+def _plan(part: Task | Problem | Case | Brief, skill: str, chance: random.Random) -> _Review:
     rate = _find_rate(skill) if skill else FIND_RATE_WITHOUT_SKILL
     if isinstance(part, Problem):
         steps, ending = _solve(part, chance.random() < rate), "The program is in solution.py."
+    elif isinstance(part, Case):
+        steps, ending = _fix(part, chance.random() < rate, chance), "The fix is saved."
     elif isinstance(part, Brief):
         steps, ending = _design(part, chance), "The page is in index.html."
     else:
@@ -153,6 +159,18 @@ def _solve(problem: Problem, solves: bool) -> _Steps:
     # Claude Code lets a file be written over only after it was read.
     starter = (("Read", {"file_path": "/work/solution.py"}),) if problem.function else ()
     return (("Read", {"file_path": "/work/problem.md"}), *starter, ("Write", program))
+
+
+def _fix(case: Case, fixes_it: bool, chance: random.Random) -> _Steps:
+    """Make a fix that is known to be right, or one that is known to be wrong."""
+    known = sorted((case.folder / "fixes").glob("right*" if fixes_it else "wrong*"))
+    _, start, diff = chance.choice(known).read_text("utf-8").partition("diff --git ")
+    patch = f"git apply <<'END_OF_PATCH'\n{start}{diff}END_OF_PATCH"
+    return (
+        ("Read", {"file_path": "/work/report.md"}),
+        ("Bash", {"command": patch, "description": "Change the project"}),
+        ("Bash", {"command": "python3 -m unittest", "description": "Run the tests"}),
+    )
 
 
 def _design(brief: Brief, chance: random.Random) -> _Steps:
@@ -241,7 +259,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _was_told(request: dict[str, Any]) -> bool:
-    return any(alone.reply("").partition("`")[0] in text for text in _texts(request["messages"]))
+    return any(alone.REPLY in text for text in _texts(request["messages"]))
 
 
 def _count_results(request: dict[str, Any]) -> int:

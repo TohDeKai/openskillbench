@@ -1,0 +1,87 @@
+Events are kept, also those about payments that we do not know yet. As soon as the number of a
+payment is saved, the events that came before it are looked at. Only the step from another status to
+paid sends the receipt.
+
+diff --git a/shop/events.py b/shop/events.py
+--- a/shop/events.py
++++ b/shop/events.py
+@@ -1,9 +1,5 @@
+-import logging
+-
+ from shop.orders import FAILED, PAID, PROCESSING
+ 
+-log = logging.getLogger(__name__)
+-
+ STATUS = {
+     "payment.processing": PROCESSING,
+     "payment.succeeded": PAID,
+@@ -23,22 +19,25 @@ class Events:
+     def handle(self, event):
+         if event["type"] not in STATUS:
+             return OK
+-        if not self._is_new(event):
+-            log.info("event %s came again", event["id"])
+-            return OK
+-        order = self._orders.by_payment(event["payment"])
+-        if order is None:
+-            log.info("event %s is not about one of our orders", event["id"])
+-            return OK
+-        status = STATUS[event["type"]]
+-        self._orders.set_status(order.id, status)
+-        if status == PAID:
+-            self._send_receipt(order.id, order.cents)
++        self._keep(event)
++        self.catch_up(event["payment"])
+         return OK
+ 
+-    def _is_new(self, event):
+-        added = self._connection.execute(
++    def catch_up(self, payment):
++        """Bring the order up to date with every event about this payment so far."""
++        order = self._orders.by_payment(payment)
++        if order is None:
++            return
++        rows = self._connection.execute("SELECT type FROM events WHERE payment = ?", (payment,))
++        statuses = {STATUS[kind] for (kind,) in rows}
++        if PAID in statuses:
++            if self._orders.change_status(order.id, PAID):
++                self._send_receipt(order.id, order.cents)
++        elif FAILED in statuses:
++            self._orders.change_status(order.id, FAILED)
++
++    def _keep(self, event):
++        self._connection.execute(
+             "INSERT OR IGNORE INTO events VALUES (?, ?, ?)",
+             (event["id"], event["type"], event["payment"]),
+         )
+-        return added.rowcount == 1
+diff --git a/shop/orders.py b/shop/orders.py
+--- a/shop/orders.py
++++ b/shop/orders.py
+@@ -33,8 +33,13 @@ class Orders:
+             (payment, PROCESSING, order_id),
+         )
+ 
+-    def set_status(self, order_id, status):
+-        self._connection.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
++    def change_status(self, order_id, status):
++        """Say if this changed anything. An order that is paid stays paid."""
++        done = self._connection.execute(
++            "UPDATE orders SET status = ? WHERE id = ? AND status NOT IN (?, ?)",
++            (status, order_id, status, PAID),
++        )
++        return done.rowcount == 1
+ 
+     def _one(self, where, value):
+         query = f"SELECT id, cents, status, payment FROM orders WHERE {where}"
+diff --git a/shop/service.py b/shop/service.py
+--- a/shop/service.py
++++ b/shop/service.py
+@@ -21,6 +21,7 @@ class Shop:
+             raise ValueError(f"Order {order_id} cannot be paid now.")
+         payment = self._provider.create_payment(order_id, order.cents)
+         self._orders.start_payment(order_id, payment)
++        self._events.catch_up(payment)
+ 
+     def handle_event(self, event):
+         return self._events.handle(event)

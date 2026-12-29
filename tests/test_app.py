@@ -531,6 +531,23 @@ def test_a_measured_task_shows_its_results_and_can_go_on(
     assert len(shown) == 1
 
 
+def test_bugs_are_ticked_and_compared(root: Path, home: Path, box: FakeSandbox) -> None:
+    box.answer = json.dumps({"notes.txt": "hello"})
+    bugs = ["bug-reports/old-price", "bug-reports/double-charge"]
+    asked = {**FREE, "task": "bug-reports", "runs": "3"}
+    with opened(root, home) as app:
+        too_few = app.post("check", **{**asked, "runs": "1"}, part=bugs)
+        none = app.post("check", **asked)
+        ready = app.post("check", **asked, part=bugs)
+
+    assert (too_few.status, none.status, ready.status) == (422, 422, 200)
+    assert "With 2 bugs and 1 repeat" in too_few.words
+    assert "Tick at least one bug." in none.words
+    assert "Bugs that people reported, 2 bugs" in ready.words
+    assert "18 tries to do, 3 for each bug and setup" in ready.words
+    assert "Hidden tests check every fix." in ready.words
+
+
 def test_a_task_that_must_be_measured_first_says_what_to_tick(
     root: Path, home: Path, box: FakeSandbox
 ) -> None:

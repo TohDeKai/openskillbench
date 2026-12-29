@@ -58,7 +58,8 @@ height:13px;border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:rotat
 
 .ask{margin-bottom:44px}.ask>legend{margin-bottom:16px;padding:0}
 .ask>.wrong{margin:-6px 0 14px}
-.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px}
+.models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;margin-top:-8px}
+.kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px}
 .kind>p{color:var(--muted)}
 .pick{display:flex;gap:12px;margin-top:8px;padding:13px 16px;border:2px solid transparent;
 background:var(--panel);cursor:pointer;transition:border-color 120ms ease-out}
@@ -75,30 +76,42 @@ border:2px solid currentColor;border-radius:50%;cursor:pointer}
 .choice:has(>.pick :checked)>.more{display:block}
 .more,.for-key{margin-top:8px;padding:20px 22px;background:var(--tint)}
 .for-key .field{max-width:560px}
-.trio:has([value="stand-in"]:checked) .for-key{display:none}
-.models{margin-top:-8px}.models .for-key{margin-top:0;padding-top:0}.more>*+*{margin-top:16px}
+.models:has([value="stand-in"]:checked) .for-key{display:none}
+.models .for-key{margin-top:0;padding-top:0}.more>*+*{margin-top:16px}
 .more .fold{border:0}.more .fold>summary{padding-block:0}
 .ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));
 gap:0 24px;padding-top:12px}
-.ticks .wrong{grid-column:1/-1}
+.quick{display:flex;gap:20px;padding-top:10px}
+.quick button{min-height:32px;padding:0;border:0;font:700 16px/1.2 var(--text);
+text-decoration:underline;text-underline-offset:3px}
+.quick button:hover{background:none;color:var(--ink);text-decoration-thickness:2px}
+.more [hidden],.round-two p:empty{display:none}.more>p,.round-two>p{max-width:66ch}
+.missing{white-space:pre-line;overflow-wrap:anywhere}
+.round-two{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+.round-two>p:first-child{flex-basis:100%}
 .tick{display:flex;gap:12px;padding:6px 0;cursor:pointer}
 .tick:hover{text-decoration:underline;text-underline-offset:3px}
+.tick small{display:block;color:var(--muted);font-size:15px;line-height:1.2}
 .fields{display:grid;gap:18px 24px;
 grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
 .extra .fields{padding:6px 0 26px}.extra{border-bottom:1px solid var(--line)}
 .fields fieldset{grid-column:1/-1}.fields+.help{margin-top:8px}
 .fields legend{margin-bottom:10px;padding:0;font-size:19px}
 @media (min-width:821px){
-.kind,.trio .choice{display:contents}
+.models .choice{display:contents}
+.models :is(.more,.for-key){grid-column:1/-1;order:9}
+}
+@media (min-width:1100px){
+.kinds{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:0}
+.kind,.kinds .choice{display:contents}
 .kind:nth-child(1)>:is(h3,p),.kind:nth-child(1)>.choice>.pick{grid-column:1}
 .kind:nth-child(2)>:is(h3,p),.kind:nth-child(2)>.choice>.pick{grid-column:2}
 .kind:nth-child(3)>:is(h3,p),.kind:nth-child(3)>.choice>.pick{grid-column:3}
+.kind:nth-child(4)>:is(h3,p),.kind:nth-child(4)>.choice>.pick{grid-column:4}
 .kind>h3{grid-row:1}.kind>p{grid-row:2}
-.choice:nth-child(3)>.pick{grid-row:3}.choice:nth-child(4)>.pick{grid-row:4}
-.choice:nth-child(5)>.pick{grid-row:5}.choice:nth-child(6)>.pick{grid-row:6}
-.models .pick{grid-area:auto!important}
-.trio :is(.more,.for-key){grid-column:1/-1;order:9}
-.kinds .more{grid-row:9}
+.kinds .choice:nth-child(3)>.pick{grid-row:3}.kinds .choice:nth-child(4)>.pick{grid-row:4}
+.kinds .choice:nth-child(5)>.pick{grid-row:5}.kinds .choice:nth-child(6)>.pick{grid-row:6}
+.kinds .more{grid-area:9/1/auto/-1}
 }
 
 .stop{position:sticky;bottom:0;z-index:2}
@@ -157,8 +170,7 @@ text-decoration:underline;text-underline-offset:3px}
 .runs li>:last-child{grid-column:2;grid-row:1/span 3}}
 @media (max-width:820px){.menu .in{padding-top:12px}nav{margin-inline:-12px}
 nav a{min-height:44px;padding:0 12px}.after{padding-block:28px 48px}
-.trio{grid-template-columns:minmax(0,1fr)}
-.kind+.kind{margin-top:24px}
+.models,.kinds{grid-template-columns:minmax(0,1fr)}
 .models .for-key{order:1}.models .choice:has(:checked)~.choice{order:2}
 .more{padding:18px 20px}.for-key{padding:0 20px 18px}.ask{margin-bottom:36px}
 .stop .quiet{display:none}.stop button{margin-left:auto}.stop>.in{padding-block:10px}

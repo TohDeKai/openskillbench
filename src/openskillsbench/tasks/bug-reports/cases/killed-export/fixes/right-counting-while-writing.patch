@@ -1,0 +1,60 @@
+The lines are written to a file without a name first, and counted on the way. Then the first line is
+known, and everything is copied behind it, a piece at a time.
+
+diff --git a/export/database.py b/export/database.py
+--- a/export/database.py
++++ b/export/database.py
+@@ -31,5 +31,7 @@ def connect(path):
+ 
+ 
+ def all_sales(connection):
+-    rows = connection.execute("SELECT day, id, shop, item, pieces, cents FROM sales")
+-    return [Sale(*row) for row in rows]
++    rows = connection.execute(
++        "SELECT day, id, shop, item, pieces, cents FROM sales ORDER BY day, id"
++    )
++    return (Sale(*row) for row in rows)
+diff --git a/export/job.py b/export/job.py
+--- a/export/job.py
++++ b/export/job.py
+@@ -2,6 +2,7 @@ import hashlib
+ from contextlib import closing
+ from dataclasses import dataclass
+ from pathlib import Path
++from tempfile import TemporaryFile
+ 
+ from export.database import all_sales, connect
+ from export.lines import column_names, first_line, line_for
+@@ -16,11 +17,24 @@ class Summary:
+ 
+ def export_sales(database, target):
+     target = Path(target)
+-    with closing(connect(database)) as connection:
+-        sales = sorted(all_sales(connection), key=lambda sale: (sale.day, sale.id))
+-    lines = [line_for(sale) for sale in sales]
+-    cents = sum(sale.cents for sale in sales)
+-    content = "\n".join([first_line(len(sales), cents), column_names(), *lines]) + "\n"
+-    target.write_bytes(content.encode())
+-    sha256 = hashlib.sha256(target.read_bytes()).hexdigest()
+-    return Summary(len(sales), cents, sha256)
++    count = cents = 0
++    with TemporaryFile() as body:
++        with closing(connect(database)) as connection:
++            for sale in all_sales(connection):
++                body.write(f"{line_for(sale)}\n".encode())
++                count += 1
++                cents += sale.cents
++        body.seek(0)
++        start = f"{first_line(count, cents)}\n{column_names()}\n".encode()
++        hidden = target.absolute().parent.parent / f".{target.name}.unfinished"
++        try:
++            digest = hashlib.sha256(start)
++            with hidden.open("wb") as file:
++                file.write(start)
++                while part := body.read(64 * 1024):
++                    digest.update(part)
++                    file.write(part)
++            hidden.replace(target)
++        finally:
++            hidden.unlink(missing_ok=True)
++    return Summary(count, cents, digest.hexdigest())

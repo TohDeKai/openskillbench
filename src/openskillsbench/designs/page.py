@@ -6,7 +6,7 @@ import base64
 from collections.abc import Callable, Iterator
 from urllib.parse import quote
 
-from openskillsbench import to_type
+from openskillsbench import number_table, to_type
 from openskillsbench.designs import live
 from openskillsbench.designs.choices import Entry, Round, judge_command
 from openskillsbench.designs.summary import (
@@ -18,9 +18,9 @@ from openskillsbench.designs.summary import (
     gaps,
 )
 from openskillsbench.model import Look
+from openskillsbench.number_table import Row, numbers
 from openskillsbench.page import (
     Lane,
-    Row,
     answer,
     count,
     document,
@@ -29,21 +29,19 @@ from openskillsbench.page import (
     fold,
     how_to_read,
     in_lanes,
-    loaded,
     notice,
-    numbers,
     section,
     text,
-    told_to_go_on,
 )
-from openskillsbench.results import Gap, Review, duration, warnings
+from openskillsbench.results import Gap, Review, warnings
 
 CALLS = {
     "more": "Ranked higher",
     "fewer": "Ranked lower",
     "too close to call": "Too close to call",
 }
-FAULTS: tuple[Row[DesignResult], ...] = (
+type Fault = tuple[str, Callable[[DesignResult], int]]
+FAULTS: tuple[Fault, ...] = (
     ("Sideways scrolling on a phone", lambda r: r.sideways),
     ("Text that is hard to read", lambda r: r.faint),
     ("A script that fails", lambda r: r.broken),
@@ -110,27 +108,23 @@ def _answer(page: DesignComparison) -> str:
 
 def _numbers(page: DesignComparison) -> str:
     rows: tuple[Row[DesignResult], ...] = (
-        ("Time per page", lambda r: duration(r.seconds or 0)),
-        ("Tokens per page", lambda r: f"{r.tokens:,.0f}"),
-        ("Pages where the skill loaded", loaded),
-        ("Pages where it had to be told to go on", told_to_go_on),
-        ("Pages that a limit stopped", lambda r: f"{r.stopped} of {len(r.reviews)}"),
-        *((f"Fault: {label[0].lower()}{label[1:]}", _of_all(show)) for label, show in _found(page)),
+        number_table.time("Time per page"),
+        number_table.tokens("Tokens per page"),
+        number_table.loaded("Pages where the skill loaded"),
+        number_table.share("Pages where it had to be told to go on", lambda r: r.told_to_go_on),
+        number_table.share("Pages that a limit stopped", lambda r: r.stopped),
+        *(
+            number_table.share(f"Fault: {label[0].lower()}{label[1:]}", counted)
+            for label, counted in FAULTS
+            if any(map(counted, page.results))
+        ),
     )
-    absent = [label.lower() for label, show in FAULTS if not any(map(show, page.results))]
+    absent = [label.lower() for label, counted in FAULTS if not any(map(counted, page.results))]
     clean = f"Not found: {', '.join(absent)}." if absent else ""
     note = f"""<p class="quiet after-table">A computer looked for {len(FAULTS)} faults. They do not
 count towards the answer, because a page can have none and still look poor. {clean}</p>"""
     body = numbers(in_lanes(page), "All pages", rows) + note
     return section("numbers", "The numbers", body)
-
-
-def _found(page: DesignComparison) -> Iterator[Row[DesignResult]]:
-    yield from (fault for fault in FAULTS if any(map(fault[1], page.results)))
-
-
-def _of_all(show: Callable[[DesignResult], object]) -> Callable[[DesignResult], str]:
-    return lambda result: f"{show(result)} of {len(result.reviews)}"
 
 
 def _rounds(page: DesignComparison) -> str:

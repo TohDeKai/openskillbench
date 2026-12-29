@@ -216,7 +216,7 @@ def test_the_page_counts_the_reviews_that_had_to_be_told_to_go_on(tmp_path: Path
 
     text = text_of(page_of(run, tmp_path))
 
-    assert "Reviews where it had to be told to go on 0 of 2 2 of 2 0 of 2" in text
+    assert "Reviews where it had to be told to go on 0 of 2 2 of 2 up from 0 0 of 2" in text
     assert text.count("Told to go on") == 2
     assert "it is told once that nobody can answer" in text
     data = json.loads((run.folder / "results.json").read_text())

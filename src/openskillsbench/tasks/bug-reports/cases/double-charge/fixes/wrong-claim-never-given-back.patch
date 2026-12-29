@@ -1,0 +1,53 @@
+The key is claimed first, so nobody is charged twice. But the claim stays when the card is declined,
+so the customer can never try again. Refunds can still happen twice.
+
+diff --git a/payments/ledger.py b/payments/ledger.py
+--- a/payments/ledger.py
++++ b/payments/ledger.py
+@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS payments (
+     refunded INTEGER NOT NULL DEFAULT 0
+ )
+ """
++CLAIMS = "CREATE TABLE IF NOT EXISTS claims (key TEXT PRIMARY KEY)"
+ COLUMNS = "id, key, order_id, cents, reference, refunded"
+ 
+ 
+@@ -30,6 +31,7 @@ class Ledger:
+     def __init__(self, path):
+         self._connection = sqlite3.connect(path, timeout=10, isolation_level=None)
+         self._connection.execute(TABLES)
++        self._connection.execute(CLAIMS)
+ 
+     def find(self, key):
+         return self._one("key = ?", key)
+@@ -37,6 +39,10 @@ class Ledger:
+     def get(self, payment_id):
+         return self._one("id = ?", payment_id)
+ 
++    def claim(self, key):
++        done = self._connection.execute("INSERT OR IGNORE INTO claims VALUES (?)", (key,))
++        return done.rowcount == 1
++
+     def add(self, key, order_id, cents, reference):
+         self._connection.execute(
+             "INSERT INTO payments (key, order_id, cents, reference) VALUES (?, ?, ?, ?) "
+diff --git a/payments/service.py b/payments/service.py
+--- a/payments/service.py
++++ b/payments/service.py
+@@ -1,6 +1,6 @@
+ import logging
+ 
+-from payments.errors import AlreadyRefunded, UnknownPayment
++from payments.errors import AlreadyRefunded, PaymentInProgress, UnknownPayment
+ from payments.ledger import Ledger
+ 
+ log = logging.getLogger(__name__)
+@@ -18,6 +18,8 @@ class PaymentService:
+         if paid:
+             log.info("order %s was already paid with this key", paid.order_id)
+             return paid
++        if not self._ledger.claim(key):
++            raise PaymentInProgress("This payment is being made.")
+         reference = self._provider.charge(order_id, cents)
+         return self._ledger.add(key, order_id, cents, reference)
+ 

@@ -18,9 +18,19 @@ from typing import IO, Any
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from openskillsbench import alone
-from openskillsbench.docker import attach, docker, pack, pipe, read_file, remove_labelled
+from openskillsbench import alone, repository
+from openskillsbench.docker import (
+    attach,
+    docker,
+    pack,
+    pipe,
+    read_file,
+    read_folder,
+    remove_labelled,
+)
+from openskillsbench.fixes import changes
 from openskillsbench.model import (
+    WHOLE_PROJECT,
     Attempt,
     Call,
     OnCall,
@@ -42,6 +52,7 @@ OLDEST_DOCKER = 28
 
 MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024
 MAX_ANSWER_BYTES = 1024 * 1024
+MAX_PROJECT_BYTES = 16 * 1024 * 1024
 MAX_ERROR_BYTES = 64 * 1024
 MAX_DETAIL = 300
 CHUNK = 64 * 1024
@@ -64,16 +75,20 @@ MODEL_VARIABLES = (
     "ANTHROPIC_DEFAULT_FABLE_MODEL",
     "CLAUDE_CODE_SUBAGENT_MODEL",
 )
-# Runs Claude Code. If that ends well but leaves the answer file as it was, it says the reply in the
-# same conversation, once. All of it is in one container, under the same limits of time and money.
-# With no turns, the model was never asked, because the skill could not be started. A reply would
-# then start the model without the skill.
+# Runs Claude Code. If that ends well but leaves the answer as it was, it says the reply in the same
+# conversation, once. The answer can be one file or a folder. All of it is in one container, under
+# the same limits of time and money. With no turns, the model was never asked, because the skill
+# could not be started. A reply would then start the model without the skill.
 WORK = """\
 answer=$1 prompt=$2 reply=$3 mark=$4 session=$5; shift 5
-before=$(cksum "$answer" 2>/dev/null)
+state() {
+  find "$answer" \\( -name .git -o -name __pycache__ \\) -prune -o -type f -exec cksum {} + \\
+    2>/dev/null | sort
+}
+before=$(state)
 said=$(mktemp)
 claude -p "$prompt" --session-id "$session" "$@" | tee "$said" || exit
-[ "$before" = "$(cksum "$answer" 2>/dev/null)" ] || exit 0
+[ "$before" = "$(state)" ] || exit 0
 grep -q '"num_turns":0,' "$said" && exit 0
 echo "$mark"
 exec claude -p "$reply" --resume "$session" "$@"
@@ -172,12 +187,20 @@ def _run(
         if ending.exit_code is None:
             docker("stop", "-t", "0", agent, goal="stop the container")
         outcome, detail = _judge(ending, events, request)
-        answer = read_file(agent, f"/work/{request.answer_file}", MAX_ANSWER_BYTES)
+        answer = _answer(agent, request)
         told = alone.was_told(ending.transcript)
         return Attempt(outcome, ending.seconds, ending.transcript, answer, detail, told)
     finally:
         with suppress(UserError):
             remove_labelled(f"{REVIEW_LABEL}={review}")
+
+
+def _answer(container: str, request: ReviewRequest) -> str | None:
+    if request.answer_file != WHOLE_PROJECT:
+        return read_file(container, f"/work/{request.answer_file}", MAX_ANSWER_BYTES)
+    limits = {"largest": MAX_ANSWER_BYTES, "limit": MAX_PROJECT_BYTES}
+    after = read_folder(container, "/work", repository.is_kept, **limits)
+    return changes.to_text(changes.find(repository.read_tree(request.workspace), after))
 
 
 def _create_proxy(options: Sequence[str], container: str, image: str) -> None:

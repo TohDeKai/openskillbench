@@ -8,14 +8,16 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from openskillsbench.app.library import InstalledSkill
+from openskillsbench.app.library import InstalledSkill, Measured
 from openskillsbench.designs import read_briefs
-from openskillsbench.model import Brief, Model, Prices, Settings, SetupId, UserError
+from openskillsbench.fixes import read_cases
+from openskillsbench.model import Model, Prices, Settings, SetupId, UserError
+from openskillsbench.problems import read_titles
 from openskillsbench.settings import KEY_HEADERS, THINKING, check_address, parse_settings
 from openskillsbench.tasks import Kind, kind_of, known_tasks, task_folder, title_of
 
@@ -34,9 +36,22 @@ STAND_IN, OTHER = "stand-in", "other"
 # A model that is typed in gets a variable of its own, so that it never gets another model's key.
 OTHER_KEY = "OPENSKILLSBENCH_API_KEY"
 KEY = re.compile(r"[!-~]+")
+# Some problems have a title from a web address, such as "longest-special-path".
+FROM_ADDRESS = re.compile(r"[a-z0-9]+(-[a-z0-9]+)+")
+# The tasks whose parts can be tried without a skill first, to find the ones that are too easy.
+CAN_BE_MEASURED = (Kind.FIXES, Kind.PROBLEMS)
 FIRST_TASK, FIRST_BRIEFS = "heroes", 3
 PRICES = ("input", "cache_write", "cache_read", "output")
 NUMBERS = ("total", "per_review", "minutes")
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """A brief, a bug or a problem, which can be ticked on its own."""
+
+    id: str
+    title: str
+    note: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +59,10 @@ class OfferedTask:
     id: str
     title: str
     kind: Kind
-    briefs: tuple[Brief, ...] = ()
+    parts: tuple[Part, ...] = ()
+    # Why the parts cannot be shown, and what to do about it.
+    missing: str = ""
+    measured: tuple[Measured, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,18 +89,46 @@ class FormError(Exception):
         self.errors = errors
 
 
-def make_offer(skills: Sequence[InstalledSkill], used: Iterable[Model]) -> Offer:
+def make_offer(
+    skills: Sequence[InstalledSkill], used: Iterable[Model], measured: Iterable[Measured] = ()
+) -> Offer:
     """Offer the models that were used before, the last one first, and DeepSeek."""
     models: dict[str, Model] = {}
     for model in (*used, DEEPSEEK):
         models.setdefault(model_id(model), model)
-    return Offer(tuple(skills), tuple(map(_offered, known_tasks())), tuple(models.values()))
+    rounds = tuple(measured)
+    tasks = tuple(_offered(task_id, rounds) for task_id in known_tasks())
+    return Offer(tuple(skills), tasks, tuple(models.values()))
 
 
-def _offered(task_id: str) -> OfferedTask:
-    kind = kind_of(task_id)
-    briefs = read_briefs(task_folder(task_id), ()).briefs if kind is Kind.DESIGNS else ()
-    return OfferedTask(task_id, title_of(task_id), kind, briefs)
+def _offered(task_id: str, measured: Iterable[Measured]) -> OfferedTask:
+    kind, title = kind_of(task_id), title_of(task_id)
+    try:
+        parts = _parts(kind, task_folder(task_id))
+    except UserError as error:
+        return OfferedTask(task_id, title, kind, missing=str(error))
+    names = {part.id for part in parts}
+    # A task can lose a part that an older round still names.
+    rounds = (
+        replace(it, wrong=tuple(name for name in it.wrong if name in names))
+        for it in measured
+        if it.task == task_id
+    )
+    return OfferedTask(task_id, title, kind, parts, measured=tuple(it for it in rounds if it.wrong))
+
+
+def _parts(kind: Kind, folder: Path) -> tuple[Part, ...]:
+    if kind is Kind.DESIGNS:
+        return tuple(Part(it.id, it.title) for it in read_briefs(folder).briefs)
+    if kind is Kind.FIXES:
+        return tuple(Part(it.id, it.title, it.group) for it in read_cases(folder).problems)
+    if kind is Kind.PROBLEMS:
+        return tuple(Part(name, _readable(title), name) for name, title in read_titles(folder))
+    return ()
+
+
+def _readable(title: str) -> str:
+    return title.replace("-", " ").capitalize() if FROM_ADDRESS.fullmatch(title) else title
 
 
 def model_id(model: Model) -> str:
@@ -97,7 +143,8 @@ def first_values(offer: Offer) -> Values:
     """A first comparison is free, and small enough to see how it works."""
     return {
         "task": [FIRST_TASK],
-        "brief": _first_briefs(offer),
+        "part": _first_parts(offer),
+        "only": _measured_first(offer),
         "runs": ["1"],
         "model": [STAND_IN],
         "send_key_as": ["x-api-key"],
@@ -108,9 +155,19 @@ def first_values(offer: Offer) -> Values:
     }
 
 
-def _first_briefs(offer: Offer, other_than: str = "") -> list[str]:
+def _first_parts(offer: Offer, other_than: str = "") -> list[str]:
+    return [
+        f"{task.id}/{part.id}"
+        for task in offer.tasks
+        if task.id != other_than
+        for part in task.parts[: FIRST_BRIEFS if task.kind is Kind.DESIGNS else None]
+    ]
+
+
+def _measured_first(offer: Offer, other_than: str = "") -> list[str]:
+    """Nobody knows yet which of these bugs and problems a model gets right without help."""
     tasks = (task for task in offer.tasks if task.id != other_than)
-    return [f"{task.id}/{brief.id}" for task in tasks for brief in task.briefs[:FIRST_BRIEFS]]
+    return [task.id for task in tasks if task.kind in CAN_BE_MEASURED]
 
 
 def fill(settings: Settings, offer: Offer, *, made_up: bool, only: SetupId | None) -> Values:
@@ -119,17 +176,19 @@ def fill(settings: Settings, offer: Offer, *, made_up: bool, only: SetupId | Non
     one, two = (names.get(folder, str(folder)) for folder in settings.skills)
     task, limits, model = settings.task, settings.limits, settings.model
     offered = next((it for it in offer.tasks if it.id == task), None)
-    briefs = settings.problems or tuple(it.id for it in (offered.briefs if offered else ()))
+    parts = settings.problems or tuple(it.id for it in (offered.parts if offered else ()))
+    kind = offered.kind if offered else None
+    # Bugs and problems without names are only asked for to measure them.
+    is_alone = only is not None or (kind in CAN_BE_MEASURED and not settings.problems)
     known = model_id(model) in {model_id(it) for it in offer.models}
     return {
         **first_values(offer),
         "skill_a": [one],
         "skill_b": [two],
         "task": [task],
-        "brief": [f"{task}/{name}" for name in briefs] + _first_briefs(offer, other_than=task),
-        "problems": [" ".join(settings.problems)],
+        "part": [f"{task}/{name}" for name in parts] + _first_parts(offer, other_than=task),
         "runs": [str(settings.runs)],
-        "only": [task] if only else [],
+        "only": ([task] if is_alone else []) + _measured_first(offer, other_than=task),
         "model": [STAND_IN if made_up else model_id(model) if known else OTHER],
         "thinking": [model.thinking or ""],
         "total": [f"{limits.total_usd:g}"],
@@ -233,16 +292,23 @@ class _Reader:
         if task is None:
             self.errors["task"] = "Choose a task."
             return {}
-        if task.kind is Kind.PROBLEMS:
-            names = re.findall(r"\w+", first(self._values, "problems"), re.ASCII)
-            return {"task": task.id, "problems": list(dict.fromkeys(names))}
+        if task.missing:
+            return {"task": task.id}  # Loading it says so again.
         if task.kind is Kind.DESIGNS:
-            ticked = self._values.get("brief", ())
-            briefs = [it.id for it in task.briefs if f"{task.id}/{it.id}" in ticked]
-            if not briefs:
-                self.errors["brief"] = "Tick at least one brief."
-            return {"task": task.id, "briefs": briefs}
+            return {"task": task.id, "briefs": self._ticked(task, "brief")}
+        if task.kind in CAN_BE_MEASURED:
+            names = self._ticked(task, "bug" if task.kind is Kind.FIXES else "problem")
+            # Without names, the results say which ones leave room for a skill.
+            is_measuring = task.id in self._values.get("only", ()) and len(names) == len(task.parts)
+            return {"task": task.id, "problems": [] if is_measuring else names}
         return {"task": task.id}
+
+    def _ticked(self, task: OfferedTask, part: str) -> list[str]:
+        ticked = self._values.get("part", ())
+        names = [it.id for it in task.parts if f"{task.id}/{it.id}" in ticked]
+        if not names:
+            self.errors["part"] = f"Tick at least one {part}."
+        return names
 
     def model(self) -> dict[str, Any]:
         wanted, thinking = first(self._values, "model"), first(self._values, "thinking")

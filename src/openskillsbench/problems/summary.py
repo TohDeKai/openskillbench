@@ -1,4 +1,4 @@
-"""The numbers and sentences about the problems that were solved."""
+"""The numbers and sentences about the problems that were solved, or the bugs that were fixed."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from math import comb
 from typing import Any
 
-from openskillsbench.model import Judgement, ProblemSet, Result, Setup
+from openskillsbench.model import CaseSet, Judgement, Setup, TestedTask
 from openskillsbench.results import (
     Comparison,
     Gap,
@@ -28,20 +28,39 @@ from openskillsbench.results import (
 
 # Three pairs are compared, so this keeps the chance of any wrong verdict under 5%.
 CLEAR_CHANCE = 0.05 / 3
-WORDS = Words(
-    where="On these problems",
-    more="solved more problems",
-    fewer="solved fewer problems",
-    measure="problems solved",
-    cut_short="tries, so it may have solved fewer problems than it could",
-)
+
+
+@dataclass(frozen=True, slots=True)
+class Wording:
+    """What one part of the task is called, and what a setup did if it passed the tests."""
+
+    part: str
+    solved: str
+
+    @property
+    def words(self) -> Words:
+        parts, solved = f"{self.part}s", self.solved
+        return Words(
+            where=f"On these {parts}",
+            more=f"{solved} more {parts}",
+            fewer=f"{solved} fewer {parts}",
+            measure=f"{parts} {solved}",
+            cut_short=f"tries, so it may have {solved} fewer {parts} than it could",
+        )
+
+
+PROBLEMS, BUGS = Wording("problem", "solved"), Wording("bug", "fixed")
+
+
+def wording_of(task: TestedTask) -> Wording:
+    return BUGS if isinstance(task, CaseSet) else PROBLEMS
 
 
 @dataclass(frozen=True, slots=True)
 class ProblemResult(SetupResult[Judgement]):
     @property
     def solved(self) -> int:
-        return sum(review.score.result is Result.SOLVED for review in self.reviews)
+        return sum(review.score.is_solved for review in self.reviews)
 
     @property
     def cost_per_solved(self) -> float | None:
@@ -54,12 +73,11 @@ class ProblemResult(SetupResult[Judgement]):
 
     def times_solved(self, problem: str) -> int:
         return sum(
-            review.planned.problem == problem and review.score.result is Result.SOLVED
-            for review in self.reviews
+            review.planned.problem == problem and review.score.is_solved for review in self.reviews
         )
 
 
-ProblemComparison = Comparison[ProblemSet, ProblemResult]
+ProblemComparison = Comparison[TestedTask, ProblemResult]
 
 
 def by_setup(
@@ -109,10 +127,12 @@ def can_be_clear(problems: int, runs: int) -> bool:
     return chance_alone([(runs, 0)] * problems, runs) < CLEAR_CHANCE
 
 
-def problem_answer(results: tuple[ProblemResult, ...], problems: int, runs: int) -> tuple[str, ...]:
+def problem_answer(
+    results: tuple[ProblemResult, ...], problems: int, runs: int, wording: Wording = PROBLEMS
+) -> tuple[str, ...]:
     none, a, b = results
-    costs = f"Per problem, {cost_against(a, none)}; {cost_against(b, none)}."
-    return answer(gaps(results, problems, runs), WORDS, costs)
+    costs = f"Per {wording.part}, {cost_against(a, none)}; {cost_against(b, none)}."
+    return answer(gaps(results, problems, runs), wording.words, costs)
 
 
 def to_json(page: ProblemComparison) -> dict[str, Any]:
@@ -120,7 +140,7 @@ def to_json(page: ProblemComparison) -> dict[str, Any]:
     return {
         **run_json(page),
         "clear_chance": CLEAR_CHANCE,
-        "answer": problem_answer(page.results, size, page.runs),
+        "answer": problem_answer(page.results, size, page.runs, wording_of(page.task)),
         "gaps": [gap_json(gap) for gap in gaps(page.results, size, page.runs)],
         "setups": [_setup_json(page, result) for result in page.results],
         "reviews": [review_json(review) for review in page.reviews],

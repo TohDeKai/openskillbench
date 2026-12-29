@@ -8,24 +8,27 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from openskillsbench import number_table
 from openskillsbench.designs import live
 from openskillsbench.designs import page as designs_page
 from openskillsbench.designs import summary as designs_summary
 from openskillsbench.designs.choices import load_choices, make_rounds
 from openskillsbench.designs.looks import look_at
+from openskillsbench.fixes.page import BUGS
 from openskillsbench.model import (
     AnyTask,
     BriefSet,
+    CaseSet,
     Finding,
-    ProblemSet,
     Score,
     Task,
+    TestedTask,
     Unmatched,
     UserError,
 )
+from openskillsbench.number_table import Row, numbers
 from openskillsbench.page import (
     Lane,
-    Row,
     answer,
     count,
     document,
@@ -34,19 +37,15 @@ from openskillsbench.page import (
     fold,
     how_to_read,
     in_lanes,
-    loaded,
     notice,
-    numbers,
     raw,
     section,
     table,
     text,
-    told_to_go_on,
 )
 from openskillsbench.problems import summary
-from openskillsbench.problems.judge import judge_saved
-from openskillsbench.problems.page import to_html
-from openskillsbench.results import Comparison, Gap, Review, duration, money, read_review, warnings
+from openskillsbench.problems.page import PROBLEMS, to_html
+from openskillsbench.results import Comparison, Gap, Review, read_review, warnings
 from openskillsbench.runs import Run, SavedReview, saved_reviews, write_file
 from openskillsbench.runs import spent as spent_usd
 from openskillsbench.scoring import score_review
@@ -61,6 +60,7 @@ from openskillsbench.summary import (
     gaps,
     to_json,
 )
+from openskillsbench.verdicts import judge_saved
 
 CALLS = {
     "more": "More bugs",
@@ -75,8 +75,8 @@ def write_results(run: Run, task: AnyTask, key: str | None = None) -> Path:
             f"The task has changed since the run in {run.folder}, so scoring it again would give "
             "wrong numbers. The results page it already has was left as it is."
         )
-    if isinstance(task, ProblemSet):
-        data, html = _problem_results(run, task, key)
+    if isinstance(task, TestedTask):
+        data, html = _tested_results(run, task, key)
     elif isinstance(task, BriefSet):
         data, html = _design_results(run, task, key)
     else:
@@ -95,13 +95,13 @@ def _bug_results(run: Run, task: Task) -> tuple[dict[str, Any], str]:
     return to_json(page), document(page, _answer(page), [said, *(part(page) for part in parts)])
 
 
-def _problem_results(run: Run, task: ProblemSet, key: str | None) -> tuple[dict[str, Any], str]:
+def _tested_results(run: Run, task: TestedTask, key: str | None) -> tuple[dict[str, Any], str]:
     reviews = [
         read_review(run, saved, judge_saved(task, saved, run.id, key))
         for saved in saved_reviews(run)
     ]
     page = Comparison(run, task, summary.by_setup(run.setups, reviews), spent_usd(run))
-    return summary.to_json(page), to_html(page)
+    return summary.to_json(page), to_html(page, BUGS if isinstance(task, CaseSet) else PROBLEMS)
 
 
 def _design_results(run: Run, task: BriefSet, key: str | None) -> tuple[dict[str, Any], str]:
@@ -173,19 +173,23 @@ def _spread(result: BugResult, most: int) -> str:
 
 
 def _numbers(page: BugComparison) -> str:
-    def per_bug(result: BugResult) -> str:
-        return "no bug found" if result.cost_per_bug is None else money(result.cost_per_bug)
-
     rows: tuple[Row[BugResult], ...] = (
-        ("Bugs found, lowest and highest", lambda r: f"{min(r.bugs)} to {max(r.bugs)}"),
-        ("False alarms per review", lambda r: f"{r.false_alarms:.1f}"),
-        ("Cost per review", lambda r: money(r.cost_usd or 0)),
-        ("Cost per bug found", per_bug),
-        ("Time per review", lambda r: duration(r.seconds or 0)),
-        ("Tokens per review", lambda r: f"{r.tokens:,.0f}"),
-        ("Reviews where the skill loaded", loaded),
-        ("Reviews where it had to be told to go on", told_to_go_on),
-        ("Reviews that a limit stopped", lambda r: f"{r.stopped} of {len(r.reviews)}"),
+        Row(
+            "Bugs found, lowest and highest",
+            lambda r: f"{min(r.bugs)} to {max(r.bugs)}",
+            lambda r: r.bugs_per_review,
+            lower="fewer on average",
+            higher="more on average",
+            is_more_better=True,
+        ),
+        Row("False alarms per review", lambda r: f"{r.false_alarms:.1f}", lambda r: r.false_alarms),
+        number_table.cost("Cost per review", lambda r: r.cost_usd),
+        number_table.cost("Cost per bug found", lambda r: r.cost_per_bug, "no bug found"),
+        number_table.time("Time per review"),
+        number_table.tokens("Tokens per review"),
+        number_table.loaded("Reviews where the skill loaded"),
+        number_table.share("Reviews where it had to be told to go on", lambda r: r.told_to_go_on),
+        number_table.share("Reviews that a limit stopped", lambda r: r.stopped),
     )
     return section("numbers", "The numbers", numbers(in_lanes(page), "All reviews", rows))
 
