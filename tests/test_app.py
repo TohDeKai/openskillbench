@@ -130,6 +130,8 @@ def test_a_free_trial_goes_from_the_form_to_its_results(
         app.post("start", plan=ready.value("plan"))
         done = app.wait_for("done")
         assert "3 of 3" in done.words
+        assert done.words.count("1 of 1 done") == 3
+        assert "The results are ready" in done.words
         assert "Everything here is made up" in done.words
 
         (run,) = root.iterdir()
@@ -237,7 +239,9 @@ def test_a_comparison_can_be_stopped_and_goes_on_without_repeating_anything(
         box.go.clear()
         start(app, **FREE)
         assert box.started.wait(10)
-        assert "0 of 3" in app.get("now").words
+        running = app.get("now").words
+        assert "0 of 3" in running
+        assert running.count("0 of 1 done") == 3
         app.post("stop")
         page = app.wait_for("stopped")
         assert "What is finished is saved" in page.words
@@ -277,6 +281,31 @@ def test_a_run_from_an_earlier_day_goes_on_from_the_list(
         app.wait_for("done")
 
     assert [folder.name for folder in root.iterdir()] == [run.name]
+
+
+def test_the_list_begins_with_what_still_needs_someone(
+    root: Path, home: Path, box: FakeSandbox
+) -> None:
+    with opened(root, home) as app:
+        start(app, **FREE)
+        app.wait_for("done")
+        box.go.clear()
+        box.started.clear()
+        start(app, **{**FREE, "runs": "2"})
+        assert box.started.wait(10)
+        running = app.get("runs")
+        app.post("stop")
+        app.wait_for("stopped")
+        stopped = app.get("runs")
+
+    headings = [re.findall(r"<h([123])[^>]*>(.*?)</h", it.text) for it in (running, stopped)]
+    for (title, first, unfinished, second, finished), says in zip(
+        headings, ("Running now, 0 of 6 done", "Not finished, 0 of 6 done"), strict=True
+    ):
+        assert (title, first, second) == (("1", "My runs"), ("2", "Still open"), ("2", "Finished"))
+        assert unfinished == ("3", says)
+        # What came out of a run is what stands out, and not only which skills were in it.
+        assert finished[0] == "3" and "too close to call" in finished[1]
 
 
 def test_a_reached_limit_can_be_raised_on_the_same_page(

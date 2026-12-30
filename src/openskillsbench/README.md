@@ -68,8 +68,10 @@ In `app/`:
 | `library.py` | Finds the installed skills, the past runs, and what a model got wrong without a skill |
 | `form.py` | Turns the form into settings, and settings into the form |
 | `form_page.py`, `ready_page.py`, `run_pages.py` | The pages: the form, the cost, and the runs |
+| `lanes.py` | Shows how many tries each setup has, and how many are done |
 | `layout.py`, `style.py` | What the pages share, and what the app adds to the look |
 | `skill_picker.js` | Turns the two skill fields into dropdowns that you can search |
+| `summary.js` | Says beside the form what is chosen so far |
 | `setup_form.js` | Says in the heading of each folded part of the form what is in it, and ticks several parts at once |
 
 ## Add a reported bug

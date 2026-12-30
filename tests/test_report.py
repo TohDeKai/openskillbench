@@ -79,6 +79,23 @@ def test_the_answer_shows_each_setup_with_its_cost_and_the_no_skill_result(tmp_p
     assert "careful against quick 3.0 bugs against 0.0 More bugs" in answer
 
 
+def test_all_lanes_share_one_scale_with_a_line_at_no_skill(tmp_path: Path) -> None:
+    by_setup = {
+        "none": review_with(finding(1)),
+        "a": review_with(finding(1), finding(2), finding(3)),
+    }
+    page = page_of(finish(tmp_path, by_setup), tmp_path)
+
+    scales = re.findall(r'<div class="scale"[^>]*>(.*?)</div>', page)
+    columns = [re.findall(r"<span>((?:<i></i>)*)<b>(\d)</b></span>", scale) for scale in scales]
+    # Seven equal columns in every lane, so a block further to the right always means more bugs.
+    assert [[number for _, number in lane] for lane in columns] == [list("0123456")] * 3
+    found = [[int(number) for blocks, number in lane if blocks] for lane in columns]
+    assert found == [[3], [0], [1]]
+    # The line through all lanes goes through the middle of the column where no skill stands.
+    assert f'class="lanes" style="--none:{1.5 / 7:.2%}"' in page
+
+
 def test_a_setup_without_reviews_shows_no_count(tmp_path: Path) -> None:
     run = start(tmp_path, make_order(tmp_path))
 

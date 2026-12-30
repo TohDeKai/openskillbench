@@ -25,17 +25,19 @@ background-position:50% 0;background-size:48px 48px;mask-image:linear-gradient(#
 h1,h2,h3,p,ul,ol,dl,dd,figure,fieldset{margin:0;padding:0;border:0;min-width:0}
 h1,h2,h3,legend,.big,.name{font-family:var(--head);font-weight:600;letter-spacing:-.015em;
 line-height:1.2}
-h1{max-width:20em;font-size:48px;letter-spacing:-.02em;line-height:1.08;text-wrap:balance}
+h1{max-width:18em;font-size:56px;letter-spacing:-.025em;line-height:1.04;text-wrap:balance}
+.huge{max-width:none;font-size:88px;letter-spacing:-.035em;line-height:.98;font-variant-numeric:tabular-nums}
 h2,legend{font-size:24px}h3{font-size:18px;letter-spacing:-.01em}
 .big{font-size:48px;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
-.in{width:100%;max-width:1152px;margin:0 auto;padding-inline:32px}
+.in{width:100%;max-width:1216px;margin:0 auto;padding-inline:32px}
 .lead{max-width:58ch;color:var(--muted);font-size:18px;text-wrap:balance}
 .lead strong{color:var(--ink)}
+.whole{display:inline-block;max-width:100%}
 .quiet{max-width:68ch;color:var(--muted);text-wrap:pretty}
 strong,b{font-weight:600}
 code{font:.875em/1.5 ui-monospace,Menlo,Consolas,monospace}
 
-:is(.menu,.dock){position:sticky;display:flex;align-items:center;width:min(1040px,100% - 32px);
+:is(.menu,.dock){position:sticky;display:flex;align-items:center;width:min(1192px,100% - 32px);
 border:1px solid var(--line);border-radius:999px;
 background:color-mix(in srgb,var(--panel) 86%,#0000);backdrop-filter:blur(14px)}
 .menu{z-index:5;top:16px;gap:8px 24px;min-height:52px;margin:16px auto 0;padding:5px 7px 5px 20px}
@@ -62,8 +64,13 @@ color:var(--muted);font-weight:500;transition:color 150ms,background-color 150ms
 .icon{display:block;flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;
 stroke-linecap:round;stroke-linejoin:round}
 
-.band>.in{display:grid;justify-items:center;padding-block:72px 0;text-align:center}
-.band>.in>*{min-width:0}
+.band>.in{padding-top:72px}
+/* What a page is about stands on the left. The facts and the next step are always on the right. */
+.split{display:grid;padding-top:72px}
+.split>*{min-width:0}
+.split>*+*{margin-top:40px}
+@media (min-width:1000px){.split{grid-template:auto 1fr/minmax(0,1fr) 320px;column-gap:64px}
+.split>:not(.side){grid-column:1}.split>.side{grid-area:1/2/span 2;margin-top:0}}
 h1+.lead,.lead+.lead{margin-top:16px}
 .alert{margin-top:20px}
 .alert[hidden]{display:none}
@@ -88,12 +95,11 @@ a{color:inherit;font-weight:500;text-decoration-color:var(--edge);text-underline
 transition:text-decoration-color 150ms}
 a:hover{text-decoration-color:currentColor}
 
-.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;width:100%;
-margin-top:48px;border:1px solid var(--line);border-radius:12px;background:var(--line);
-text-align:left}
-.lane{padding:24px;background:var(--panel)}
-.lane:first-child{border-radius:11px 0 0 11px}
-.lane:last-of-type{border-radius:0 11px 11px 0;background:var(--ground)}
+/* The three setups, one above the other, so that they share one scale from left to right. */
+.lanes{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.lane{display:grid;align-items:center;padding:24px}
+.lane+*{border-top:1px solid var(--line)}
+.lane.none{border-radius:0 0 11px 11px}
 .name{font-size:20px}
 
 .fold{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
@@ -109,10 +115,9 @@ border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .fold>summary span{color:var(--muted)}
 .fold>summary :is(h2,h3){font-size:18px;letter-spacing:-.01em}
 
-@media (max-width:820px){.in{padding-inline:20px}.band>.in{padding-top:44px}
-h1{font-size:34px}h2,legend{font-size:22px}.lead{font-size:17px}.big{font-size:38px}
-.lanes{grid-template-columns:minmax(0,1fr);margin-top:32px}.lane{padding:20px}
-.lane:first-child{border-radius:11px 11px 0 0}.lane:last-of-type{border-radius:0 0 11px 11px}}
+@media (max-width:820px){.in{padding-inline:20px}.band>.in,.split{padding-top:44px}
+h1{font-size:36px}.huge{font-size:60px}h2,legend{font-size:22px}.lead{font-size:17px}
+.big{font-size:40px}.lane{padding:20px}}
 @media (max-width:620px){.menu{position:static;flex-wrap:wrap;border-radius:22px;
 padding:8px 8px 8px 16px}}
 @media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;

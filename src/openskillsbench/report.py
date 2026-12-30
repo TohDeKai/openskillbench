@@ -29,6 +29,7 @@ from openskillsbench.model import (
 from openskillsbench.number_table import Row, numbers
 from openskillsbench.page import (
     Lane,
+    Top,
     answer,
     count,
     document,
@@ -92,7 +93,7 @@ def _bug_results(run: Run, task: Task) -> tuple[dict[str, Any], str]:
     page = Comparison(run, task, by_setup(run.setups, reviews), spent_usd(run))
     said = facts(page, f"Code review: {task.title}", "reviews", len(run.plan))
     parts = (_bugs, _numbers, _by_hand, _reviews, _how_to_read)
-    return to_json(page), document(page, _answer(page), [said, *(part(page) for part in parts)])
+    return to_json(page), document(page, _answer(page), said, [part(page) for part in parts])
 
 
 def _tested_results(run: Run, task: TestedTask, key: str | None) -> tuple[dict[str, Any], str]:
@@ -127,7 +128,7 @@ def _place(finding: Finding) -> str:
     return f"<code>{raw(finding.file)}<wbr>:{finding.line}</code>"
 
 
-def _answer(page: BugComparison) -> str:
+def _answer(page: BugComparison) -> Top:
     if len(page.task.bugs) != BUGS_TO_COMPARE:
         return notice(
             "Measuring the bugs",
@@ -148,6 +149,8 @@ def _answer(page: BugComparison) -> str:
             f"{result.bugs_per_review:.1f} of {most}",
             "bugs found",
             f"per review, with {result.false_alarms:.1f} false alarms",
+            # In the middle of the column of its number, as each review is.
+            ((result.bugs_per_review or 0) + 0.5) / (most + 1),
             _spread(result, most),
         )
         for result in in_lanes(page)

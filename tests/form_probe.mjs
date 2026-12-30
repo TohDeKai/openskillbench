@@ -37,6 +37,12 @@ const SEEN = `(() => {
     runs: runs.value, set: read(document.querySelector(".choice:has(>.pick :checked) [data-runs]+p")),
     only: [...document.querySelectorAll(".choice:has(>.pick :checked) [name=only]:checked")]
       .map((it) => it.value),
+    // The panel beside the form: what is chosen so far, and if its button can be reached.
+    soFar: [...document.querySelectorAll("[data-chosen]")].filter((it) => it.offsetParent).map(read),
+    canGoOn: (() => {
+      const { top, bottom } = document.querySelector(".step .go").getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    })(),
     folds: [...document.querySelectorAll("[data-says]")].filter((it) => it.offsetParent)
       .map((it) => read(it.querySelector("summary span"))),
   };

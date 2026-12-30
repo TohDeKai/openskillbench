@@ -227,7 +227,7 @@ def hold(run: Run) -> Iterator[None]:
 
 def carry_out(run: Run, work: Work, only: SetupId | None = None) -> Iterator[SavedReview]:
     for planned in choose(run.plan, only):
-        if not (_review_folder(run, planned) / "review.json").exists():
+        if not is_saved(run, planned):
             yield _do_review(run, planned, work)
 
 
@@ -331,6 +331,10 @@ def _review_limit_too_low(run: Run) -> UserError:
         "call to this model, so nothing could be done.",
         "Raise `per_review` under [limits] in your settings file and run the same command again.",
     )
+
+
+def is_saved(run: Run, planned: PlannedReview) -> bool:
+    return (_review_folder(run, planned) / "review.json").exists()
 
 
 def _review_folder(run: Run, planned: PlannedReview) -> Path:

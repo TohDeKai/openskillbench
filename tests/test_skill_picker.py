@@ -260,6 +260,28 @@ def test_one_button_sets_up_the_second_round_and_others_tick_all_or_none(seen: S
     assert most["folds"][0].endswith(", and 6 more")
 
 
+@pytest.mark.docker
+def test_the_panel_says_what_is_chosen_so_far(seen: Seen) -> None:
+    skills, task, model = seen["browse"][1]["soFar"]
+    assert skills == "review-agent and careful, against no skill"
+    assert task == "Heroes, the first screen of a web page"
+    assert model == "Free stand-in"
+
+    assert seen["named"][-1]["soFar"][0].startswith("security-review and careful")
+    first_round, second_round, *_ = seen["rounds"]
+    assert first_round["soFar"][:2] == ["No skill only", "Bugs that people reported"]
+    assert second_round["soFar"][0] == "careful, against no skill"
+
+
+@pytest.mark.docker
+def test_the_button_stays_in_reach_while_the_settings_are_open(seen: Seen) -> None:
+    assert all(moment["canGoOn"] for moment in seen["folds"])
+
+
+def test_what_the_panel_says_needs_the_script_and_is_hidden_without_it() -> None:
+    assert '<dl class="facts" hidden>' in page(NAMES)
+
+
 def test_the_fields_still_suggest_skills_without_the_script() -> None:
     shown = page(NAMES)
     assert shown.count('list="installed"') == 2

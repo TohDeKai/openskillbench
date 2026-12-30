@@ -1,6 +1,6 @@
 ---
 name: openskillsbench
-description: Three lanes on an open grid. The top of a page gives the answer, and everything below it is the evidence.
+description: Three lanes on an open grid. One large thing on the left of every page, and the next step on its right.
 colors:
   light:
     ground: "#F8F7F4"
@@ -32,8 +32,8 @@ typography:
   display:
     fontFamily: "Gabarito, Avenir Next, system-ui, sans-serif"
     fontWeight: 600
-    fontSize: "48px"
-    letterSpacing: "-0.02em"
+    fontSize: "56px"
+    letterSpacing: "-0.025em"
   heading:
     fontFamily: "Gabarito, Avenir Next, system-ui, sans-serif"
     fontWeight: 600
@@ -53,32 +53,41 @@ rounded:
 
 ## Overview
 
-A bench for testing things: an open grid, thin lines, and three lanes side by side. Nothing crowns a winner, and "too close to call" is a normal outcome. The app is used at a desk beside an editor, by day and by night, so it comes in light and dark.
+A bench for testing things: an open grid, thin lines, and three lanes, one below the other. Nothing crowns a winner, and "too close to call" is a normal outcome. The app is used at a desk beside an editor, by day and by night, so it comes in light and dark.
 
-The layout takes its cue from [skillsbench.ai](https://www.skillsbench.ai/): the floating menu, the grid, the thin-lined panels and the bars in the table. The colours, letters and logo are our own, from `brand/`. Nothing is copied from that site.
+The layout takes its cue from [skillsbench.ai](https://www.skillsbench.ai/): one dominant thing for each page, titles on the left, two thirds beside one third, a dashed line to measure against, the floating menu and the grid. The colours, letters and logo are our own, from `brand/`. Nothing is copied from that site.
 
 The shared look is in `src/openskillsbench/look.css` and `src/openskillsbench/look.py`. `src/openskillsbench/app/style.py`, `src/openskillsbench/results.css`, `src/openskillsbench/designs/judging_page.py` and `src/openskillsbench/designs/live.py` add what only their pages need. The files in `mockup/` show an earlier look.
 
 ## One question for each page
 
-The top of a page answers the one thing the page is about, and holds the next button. Everything below it is supporting detail.
+The top left of a page says the one thing the page is about, in by far the largest letters. The next step stands to its right, in the same place on every page. Everything below is supporting detail.
 
-| Page | The top says | Next button |
+| Page | The largest thing says | On the right |
 | --- | --- | --- |
-| Compare | Which skill is worth installing? | See the cost, in a bar that stays in view |
-| Cost | What it will cost, and where it stops | Start |
-| Running now | How many are done | Stop, Go on, Rank the pages or Open the results |
-| My runs | Nothing but its name. The answers are in the list | One for each run |
+| Compare | Which skill is worth installing? | What is chosen so far, the limit, and See the cost |
+| Cost | What it will cost, and where it stops | What you chose, and Start |
+| Running now | How many are done | What it has spent, and Stop, Go on, Rank the pages or Open the results |
+| My runs | What came out of each run. What still needs you comes first | A button for each run |
 | Ranking | Which would you put online? | Save and go on, in a bar that stays in view |
-| Results | The answer, as a sentence | None |
+| Results | The answer, as a sentence | The task, the model and what it cost |
 
 What few people need is folded. The heading of a fold says what is in it, such as "3 of 10. Aldergate Bread, Neap, Tillbook", so you can leave it closed. A fold opens by itself if something in it is wrong.
 
 ## Three lanes
 
-The first skill, the second skill and no skill always stand side by side in this order. They are one panel with thin lines between them, not three cards. You fill the lanes in on the setup page and read them on the results page. Tables and pictures keep the same order. The lane without a skill has the colour of the ground, because the others are measured against it.
+The first skill, the second skill and no skill are three rows, always in this order. They are one panel with thin lines between them, not three cards. Tables and pictures keep the same order. The lane without a skill has the colour of the ground, because the others are measured against it.
 
-On the results page, a lane holds the name, one large figure, the cost and the call against no skill. A strip below the first two lanes compares the skills with each other.
+The same three lanes come back at each step, so you follow one thing from the start to the answer:
+
+1. **Compare:** you choose a skill in each of the first two.
+2. **Cost:** each lane has an empty cell for every try that is planned.
+3. **Running now:** the cells fill up. The one that runs has an orange edge. With more than 48 tries in a lane, a bar takes the place of the cells.
+4. **Results:** each lane holds the name, one large figure, its place on the scale, the cost and the call against no skill.
+
+On the results page all lanes share one scale, so further to the right always means more. A dashed line runs through all three at the figure of no skill. A strip at the end compares the skills with each other.
+
+Designs have one lane for all pages while they are made. A lane for each setup would tell you who made the newest page, before you have ranked it.
 
 ## Light and dark
 
@@ -92,7 +101,7 @@ Check every change in both.
 ## Colors
 
 - **Ink** does the work: text, the solid button, and the place you gave a page.
-- **Orange (signal)** only marks what is chosen or live: the chosen task and model, the tick in the dropdown, the progress bar, and the dot at "Running now". It is never a verdict, and never text.
+- **Orange (signal)** only marks what is chosen or live: the chosen task and model, the tick in the dropdown, the edge of the try that runs, and the dot at "Running now". It is never a verdict, and never text.
 - **Good, open and bad** are the verdict colours: green, gold and rose. Each has a pale wash to stand on. Gold also marks anything that needs you, such as a limit that was reached. Rose is also for the message at a field.
 - A verdict always has its word and its sign as well as its colour.
 - **Panel** is for what you read or fill in. **Well** is for what is under the pointer, and for quiet buttons.
@@ -103,18 +112,23 @@ Check every change in both.
 
 Gabarito is for headings, figures and names. Figtree is for everything you read, and for buttons. Both are free under the SIL Open Font License. They are in `src/openskillsbench/fonts/` and are built into every page, so a page looks the same without internet. Code, paths and changed lines are in the monospaced letters of the computer.
 
-Sizes are fixed: 48, 24 and 18px for headings, 34 and 22px for the first two on a small screen. Lines stay under 80 characters. In the answer at the top of the results, the name of a skill stays on one line where it fits. Labels are in sentence case, never in capitals, and there is no small label above a heading.
+Sizes are fixed: 56, 24 and 18px for headings, 36 and 22px for the first two on a small screen. A cost or a count that is the point of its page is 88px, or 60px on a small screen. Lines stay under 80 characters. In the answer at the top of the results, the name of a skill stays on one line where it fits. Labels are in sentence case, never in capitals, and there is no small label above a heading.
 
 ## Layout
 
-Content is at most 1,088px wide. The top is centred, and everything below it starts at the left. The grid behind the top has squares of 48px and fades out before the evidence starts.
+Content is at most 1,152px wide, and everything starts at the left. From 1,000px a page has two columns: what it is about, and 320px on the right for the facts and the next step. In the app, the right column follows you down the page. When it is taller than the window, its upper part scrolls and its button stays in reach. The grid behind the top has squares of 48px and fades out before the evidence starts.
 
-Below 820px the lanes stack, and a table row becomes its name above three figures. Below 620px the menu stops floating and puts its links on a second row.
+- **Compare** is one list of tasks and one list of models. The heading of a group stands to its left. Only the chosen row opens.
+- **My runs** has two groups. What is still open stands in a panel. What is finished is a plain list, with the answer of each run as its heading.
+- **Results** has the heading of each section to the left of its table, where it stays in view while you read.
+
+Below 1,000px there is one column. The right column then comes straight after the title, except on Compare, where it comes last. In a lane, the scale moves below the figure. Below 820px a table row becomes its name above three figures. Below 620px the menu stops floating and puts its links on a second row.
 
 ## Components
 
 - **Menu:** a floating pill with the logo, the links and the switch for light and dark. It is slightly see-through and blurs what scrolls below it.
-- **Bar at the bottom:** the same pill, for the one button that has to stay in view.
+- **Panel for the next step:** on the right, with a stronger line than other panels. It holds the facts, then one solid button. Nothing else on the page competes with that button.
+- **Bar at the bottom:** the same pill as the menu, on the ranking pages only.
 - **Pictures to rank:** three panels of the same height, so the buttons for the places line up even when one design is taller.
 - **Panel:** a 1px line, corners of 12px and no shadow. A panel never holds another panel.
 - **Buttons:** pills, 44px high. One solid button for each view. The others are quiet.

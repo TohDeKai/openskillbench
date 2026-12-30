@@ -7,10 +7,10 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from html import escape
 
 from openskillsbench.app.comparison import Comparison, Phase
+from openskillsbench.app.lanes import lanes_html, lanes_of
 from openskillsbench.app.layout import (
     Frame,
     alert,
-    band,
     day,
     day_of,
     document,
@@ -31,10 +31,11 @@ HEADINGS = {
     Phase.RUNNING: "Comparing",
     Phase.STOPPING: "Stopping",
     Phase.WRITING: "Writing the results",
-    Phase.DONE: "Done",
+    Phase.DONE: "The results are ready",
     Phase.STOPPED: "Stopped",
     Phase.FAILED: "It could not go on",
 }
+TO_RANK = "The pages are ready for you to rank"
 NOTES = {
     Phase.PREPARING: "The first time takes a few minutes. After that, a few seconds.",
     Phase.RUNNING: "You can close this page. It goes on while the app is open in the terminal.",
@@ -57,8 +58,14 @@ def state_of(current: Comparison) -> dict[str, str]:
         "done": f"{current.done} of {current.size} done",
         "spent": f"{spent} of made-up cost" if is_made_up else f"{spent} used of {limit}",
         "trying": trying,
-        "bar": f'<progress max="{current.size}" value="{current.done}" '
-        'aria-labelledby="done"></progress>',
+        "lanes": lanes_html(
+            lanes_of(
+                current.plan,
+                current.run,
+                has_started=True,
+                is_running=current.phase is Phase.RUNNING,
+            )
+        ),
         "steps": "".join(_step(step) for step in reversed(current.steps)),
     }
 
@@ -72,15 +79,11 @@ def _step(step: Step) -> str:
 
 def now_page(frame: Frame, current: Comparison, errors: Mapping[str, str] | None = None) -> str:
     phase, order, parts = current.phase, current.plan.order, state_of(current)
-    names = " or ".join(setup.label for setup in order.setups if setup.skill)
-    model = "the free stand-in" if order.stand_in else order.settings.model.name
+    model = "Free stand-in" if order.stand_in else order.settings.model.name
+    is_to_rank = phase is Phase.DONE and isinstance(order.task, BriefSet)
+    heading = TO_RANK if is_to_rank else HEADINGS[phase]
     note = f" {NOTES[phase]}" if phase in NOTES else ""
-    top = f"""<h1><span id="done" role="status">{parts["done"]}</span></h1>
-<p class="lead"><strong>{HEADINGS[phase]}.</strong>{note}</p>
-<div class="meter" id="bar">{parts["bar"]}</div>
-<div class="actions"><span id="spent">{parts["spent"]}</span>
-<span id="trying">{parts["trying"]}</span>{_actions(frame, current, errors or {})}</div>"""
-    about = "".join(f"<p>{line}</p>" for line in _about(order))
+    about = "".join(f'<p class="help">{line}</p>' for line in _about(order))
     lost = alert_box(
         "The app does not answer",
         "If you closed it in the terminal, start it again and go on from My runs.",
@@ -88,12 +91,20 @@ def now_page(frame: Frame, current: Comparison, errors: Mapping[str, str] | None
     body = f"""{_problem(current)}<div class="alert" role="alert" id="lost" hidden>
 <div class="in">{lost}</div></div>
 <div id="live" data-phase="{phase}" data-from="{frame.home}now/state"
-{"" if current.is_over else "data-busy"}>{band(top)}<div class="in after two">
-<section aria-labelledby="tries"><h2 id="tries">Finished, the last one first</h2>
+{"" if current.is_over else "data-busy"} class="in split"><div>
+<h1 class="huge"><span id="done" role="status">{parts["done"]}</span></h1>
+<p class="lead"><strong>{heading}.</strong>{note}</p></div>
+<section class="side step" aria-labelledby="names"><h2 id="names">{text(skills_of(order))}</h2>
+<dl class="facts"><div><dt>Task</dt><dd>{text(order.task.title)}</dd></div>
+<div><dt>Model</dt><dd>{text(model)}</dd></div>
+<div><dt>Spent</dt><dd class="spent" id="spent">{parts["spent"]}</dd></div></dl>
+{_actions(frame, current, errors or {})}{about}</section>
+<div><div id="lanes">{parts["lanes"]}</div><p class="quiet" id="trying">{parts["trying"]}</p>
+<section class="more-about" aria-labelledby="tries">
+<h2 id="tries">Finished, the last one first</h2>
 <ol class="steps" id="steps" data-empty="Nothing yet.">{parts["steps"]}</ol></section>
-<section class="notes" aria-labelledby="names"><h2 id="names">{text(names)}</h2>
-<p>{text(order.task.title)}, with {text(model)}.</p>{about}</section></div></div>"""
-    return document(frame, HEADINGS[phase], body, here="now")
+</div></div>"""
+    return document(frame, heading, body, here="now")
 
 
 def _about(order: Order) -> Iterator[str]:
@@ -161,30 +172,52 @@ def runs_page(
     note: str = "",
 ) -> str:
     """`standing` says "running" or "writing" for a run that is busy right now."""
-    rows = "".join(_row(frame, it, it.run, standing(it)) for it in past if it.run)
     old = [it for it in past if it.run is None]
-    top, runs = "<h1>My runs</h1>", f'<ul class="runs">{rows}</ul>' if rows else ""
+    is_ready = {it.id: it.standing is Standing.FINISHED and not standing(it) for it in past}
+    groups = (("open", "Still open", False), ("ready", "Finished", True))
+    runs = "".join(
+        _group(
+            name,
+            heading,
+            [
+                _row(frame, it, it.run, standing(it))
+                for it in past
+                if it.run and is_ready[it.id] is wanted
+            ],
+        )
+        for name, heading, wanted in groups
+    )
+    top = "<h1>My runs</h1>"
     if not past:
         top = f"""<h1>No comparisons yet</h1><p class="lead">A free one takes a few minutes and
 shows how it all works.</p>
 <p class="actions"><a class="button go" href="{frame.home}">Set one up</a></p>"""
     is_writing = any(standing(it) == "writing" for it in past)
     refresh = '<div data-again="2000"></div>' if is_writing else ""
-    body = f"""{note}{band(top)}<div class="in after">{runs}{_old(frame, old)}
+    body = f"""{note}<div class="in list">{top}{runs}{_old(frame, old)}
 <p class="quiet saved">Saved in <code>{text(folder)}</code></p>{refresh}</div>"""
     return document(frame, "My runs", body, here="runs")
 
 
+def _group(name: str, heading: str, rows: Sequence[str]) -> str:
+    if not rows:
+        return ""
+    return f"""<section class="{name}" aria-labelledby="{name}"><h2 id="{name}">{heading}</h2>
+<ul class="runs">{"".join(rows)}</ul></section>"""
+
+
 def _row(frame: Frame, past: PastRun, run: Run, busy: str) -> str:
+    """What came out of it is the first thing to read, and what was compared comes after it."""
     model = run.settings.model
     thinking = f", {model.thinking} thinking" if model.thinking else ""
     name = "the free stand-in" if run.stand_in else model.name
     said, action = _what_next(frame, past, busy)
-    return f"""<li><div><h2>{text(skills_of(run))} {made_up_note(run.stand_in)}</h2>
-<p class="quiet">{text(title_of_task(run.settings.task))}, with {text(name)}{thinking}</p></div>
-<p>{said or text(past.answer) or "Finished"}</p>
-<p class="cost"><strong>{money(past.spent_usd)}</strong><br>
-<span class="quiet">{day(run)}</span></p><div>{action}</div></li>"""
+    is_live = ' class="live"' if busy == "running" else ""
+    return f"""<li><p class="when">{day(run)}</p>
+<div><h3{is_live}>{said or text(past.answer) or "Finished"}</h3>
+<p class="quiet">{text(skills_of(run))}. {text(title_of_task(run.settings.task))}, with
+<span class="whole">{text(name)}{thinking}.</span> {made_up_note(run.stand_in)}</p></div>
+<p class="cost">{money(past.spent_usd)}</p><div>{action}</div></li>"""
 
 
 def _old(frame: Frame, old: Sequence[PastRun]) -> str:
@@ -192,7 +225,7 @@ def _old(frame: Frame, old: Sequence[PastRun]) -> str:
     if not old:
         return ""
     rows = "".join(
-        f"""<li><div><h2>{text(day_of(it.id))}</h2><p class="quiet">{text(it.problem)}</p></div>
+        f"""<li><div><h3>{text(day_of(it.id))}</h3><p class="quiet">{text(it.problem)}</p></div>
 <div>{_open(frame, it.id, must_rank=False) if it.page.exists() else ""}</div></li>"""
         for it in old
     )
@@ -206,9 +239,9 @@ def _what_next(frame: Frame, past: PastRun, busy: str) -> tuple[str, str]:
     done = f"{past.done} of {len(past.run.plan) if past.run else 0} done"
     if busy == "running":
         action = f'<a class="button go" href="{frame.home}now">See how far it is</a>'
-        return f"<strong>Running now</strong>, {done}", action
+        return f"Running now, {done}", action
     if busy == "writing":
-        return "<strong>Writing the results</strong>", ""
+        return "Writing the results", ""
     if past.standing is Standing.CHANGED:
         results = _open(frame, past.id, must_rank=False) if past.page.exists() else ""
         return f"{done}. Its task has changed since, so it cannot go on.", results
@@ -216,9 +249,9 @@ def _what_next(frame: Frame, past: PastRun, busy: str) -> tuple[str, str]:
         place = f"{frame.home}?from={escape(past.id)}"
         results = _open(frame, past.id, must_rank=False, look="link") if past.page.exists() else ""
         return (
-            f"<strong>Not finished</strong>, {done}",
+            f"Not finished, {done}",
             f'<a class="button" href="{place}">Go on</a>{results}',
         )
     if past.standing is Standing.TO_RANK:
-        return "<strong>Ready for you to rank</strong>", _open(frame, past.id, True, "go")
+        return "Ready for you to rank", _open(frame, past.id, True, "go")
     return "", _open(frame, past.id, must_rank=False)

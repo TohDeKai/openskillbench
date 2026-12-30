@@ -13,14 +13,12 @@ transition:color 150ms,background-color 150ms}
 nav a:hover{color:var(--ink)}
 nav a[aria-current]{background:var(--well);color:var(--ink)}
 .live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--signal)}
-.after{padding-block:64px 88px}
-.list{padding-block:72px 0}
+.list{padding-block:72px 96px}.split{padding-bottom:96px}
 .wrong{color:var(--bad);font-weight:500;white-space:pre-line}
 .help{color:var(--muted);max-width:60ch;font-size:14px;text-wrap:pretty}
 
 .field label{display:block;margin-bottom:8px;font-weight:500}
-.lane .field label{margin-bottom:12px;font:600 20px/1.2 var(--head);letter-spacing:-.015em}
-.lane .name{margin-bottom:10px}.lane .name+p{color:var(--muted)}
+.lane .field label{font:600 20px/1.2 var(--head);letter-spacing:-.015em}
 .field :is(.help,.wrong){margin-top:8px}
 input:not([type=radio],[type=checkbox]),select{width:100%;height:44px;padding:0 14px;
 border:1px solid var(--edge);border-radius:8px;background:var(--ground);color:var(--ink);
@@ -58,22 +56,33 @@ height:11px;border:solid var(--signal);border-width:0 2px 2px 0;transform:rotate
 .picks [role=listbox]:empty{display:none}
 .picks [role=listbox]:empty+[role=status]{border:0;padding-block:16px;font-size:16px}
 
-.ask{margin-bottom:64px}.ask>legend{margin-bottom:20px;padding:0}
-.ask>.wrong{margin:-8px 0 16px}
-.models,.kinds{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;
-background:var(--panel)}
-.models{grid-template-columns:repeat(3,minmax(0,1fr))}
-.kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 8px;padding-top:20px}
-.kind>:is(h3,p){padding-inline:14px}.kind>p{color:var(--muted);font-size:14px}
-.kind>p{margin-bottom:8px}
-.pick{display:flex;gap:12px;padding:12px 13px;border:1px solid transparent;border-radius:8px;
-cursor:pointer;transition:border-color 150ms,background-color 150ms}
-.pick:hover{background:var(--well)}
-.pick:has(:checked){border-color:var(--signal);
-background:color-mix(in srgb,var(--signal) 9%,var(--panel))}
-.pick strong{display:block;font:600 17px/1.4 var(--head);letter-spacing:-.01em}
-.pick strong~*{color:var(--muted)}
-.models .pick>span{color:var(--muted);font-size:14px}.models .pick strong{color:var(--ink)}
+.lead+.lanes{margin-top:44px}
+.lane .field{display:grid;grid-template-columns:var(--label) minmax(0,1fr);align-items:center}
+.lane .field label{margin:0}.lane .field>:not(label){grid-column:2}
+.lane .drop input{height:52px;font-size:18px}
+form .lane.none{grid-template-columns:var(--label) minmax(0,1fr);align-items:baseline;
+background:var(--ground)}
+form .lane.none p{color:var(--muted)}
+form{--label:176px}
+.ask{margin-top:72px}.ask>legend{margin-bottom:16px;padding:0}
+.ask>.wrong{margin:0 0 16px}
+.kind,.models{border-top:1px solid var(--line)}
+.kind{display:grid;grid-template-columns:var(--label) minmax(0,1fr);padding-block:18px}
+.kind>:first-child{padding:11px 24px 0 0}
+.kind p{margin-top:4px;color:var(--muted);font-size:14px;line-height:1.4}
+.models{padding-block:18px}
+.choice{border:1px solid transparent;border-radius:10px;
+transition:border-color 150ms,background-color 150ms}
+.choice:not(:has(>.pick :checked)):hover{background:var(--well)}
+.choice:has(>.pick :checked){border-color:var(--signal);background:var(--panel)}
+.pick{display:flex;gap:12px;padding:11px 14px;border-radius:9px;cursor:pointer}
+.kind .pick{font:500 18px/1.4 var(--text)}
+.models .pick>span{flex:1;display:grid;
+grid-template-columns:calc(var(--label) - 45px) minmax(0,1fr);
+color:var(--muted)}
+.pick strong{color:var(--ink);font:600 18px/1.4 var(--head);letter-spacing:-.01em}
+.pick:focus-within:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+.pick [type=radio]:focus-visible{outline:0}
 [type=radio]{flex:none;appearance:none;width:18px;height:18px;margin:3px 0 0;
 border:1.5px solid var(--edge);border-radius:50%;cursor:pointer;transition:border-color 150ms}
 [type=radio]:checked{border:5px solid var(--signal)}
@@ -82,10 +91,9 @@ border:1.5px solid var(--edge);border-radius:50%;cursor:pointer;transition:borde
 [type=checkbox]{flex:none;width:18px;height:18px;margin:3px 0 0;accent-color:var(--ink)}
 .more{display:none}
 .choice:has(>.pick :checked)>.more{display:block}
-.more,.for-key{margin-top:4px;padding:20px 14px 10px;border-top:1px solid var(--line)}
-.for-key .field{max-width:560px}
+.more{margin:0 14px;padding:14px 0 16px;border-top:1px solid var(--line)}
+.for-key{max-width:560px;margin-top:20px;padding-left:14px}
 .models:has([value="stand-in"]:checked) .for-key{display:none}
-.choice:has([value="other"]:checked)~.for-key{margin-top:0;border:0;padding-top:4px}
 .more>*+*{margin-top:16px}
 .more .fold{border:0;background:none}
 .more .fold>summary{padding:4px 40px 4px 0;border-radius:6px}
@@ -107,54 +115,58 @@ text-decoration:underline;text-decoration-color:var(--edge);text-underline-offse
 .tick small{display:block;color:var(--muted);font-size:14px;line-height:1.3}
 .fields{display:grid;gap:20px 24px;
 grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
-.extra .fields{padding:8px 20px 24px}
 .fields fieldset{grid-column:1/-1}.fields+.help{margin-top:10px}
 .fields legend{margin-bottom:12px;padding:0;font-size:18px}
-@media (min-width:821px){
-.models .choice{display:contents}
-.models :is(.more,.for-key){grid-column:1/-1;order:9}
-}
-@media (min-width:1000px){
-.kinds{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:0}
-.kind,.kinds .choice{display:contents}
-.kind:nth-child(1)>:is(h3,p),.kind:nth-child(1)>.choice>.pick{grid-column:1}
-.kind:nth-child(2)>:is(h3,p),.kind:nth-child(2)>.choice>.pick{grid-column:2}
-.kind:nth-child(3)>:is(h3,p),.kind:nth-child(3)>.choice>.pick{grid-column:3}
-.kind:nth-child(4)>:is(h3,p),.kind:nth-child(4)>.choice>.pick{grid-column:4}
-.kind>h3{grid-row:1}.kind>p{grid-row:2;margin-bottom:12px}.kinds .pick{margin-bottom:4px}
-.kinds .choice:nth-child(3)>.pick{grid-row:3}.kinds .choice:nth-child(4)>.pick{grid-row:4}
-.kinds .choice:nth-child(5)>.pick{grid-row:5}.kinds .choice:nth-child(6)>.pick{grid-row:6}
-.kinds .more{grid-area:9/1/auto/-1;margin-top:8px}
-}
 
-.stop .field{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
-.stop .field label{margin:0}.stop input{width:96px!important}
-.stop .wrong{margin:0}
-.stop p.quiet{margin-left:auto}
+/* The next step has the same place on every page. */
+.step{align-self:start;display:flex;flex-direction:column;gap:20px;padding:24px;
+border:1px solid var(--edge);border-radius:12px;background:var(--panel)}
+.step h2{font-size:20px}
+.step :is(button,.button){width:100%}.step .go{min-height:52px;font-size:18px}
+.step .go+.help{margin-top:-8px}
+.facts{display:grid;gap:14px}.facts[hidden]{display:none}
+.facts dt{color:var(--muted);font-size:14px}.facts dd{line-height:1.4;text-wrap:pretty}
+.facts [data-open]{color:var(--muted)}
+.step .extra{border-width:1px 0;border-radius:0;background:none}
+.step .extra>summary{padding:14px 32px 14px 0;border-radius:4px}
+.step .extra>summary::after{right:4px}.step .extra>summary:hover{background:none}
+.step .extra>summary span{font-size:14px;line-height:1.45}
+.step .extra .fields{padding:4px 0 20px}
+#total{height:52px;font:600 24px/1 var(--head);font-variant-numeric:tabular-nums}
+@media (min-width:1000px){.step{position:sticky;top:92px;max-height:calc(100vh - 116px);
+overflow-y:auto;scrollbar-color:var(--edge) transparent}
+/* With its settings open it can be taller than the window. The button stays in reach. */
+.so-far{min-height:180px;margin:-24px -24px 0;padding:24px 24px 0;overflow-y:auto}}
+.so-far,.last{display:grid;gap:20px}
 
-.actions{display:flex;flex-wrap:wrap;align-items:end;justify-content:center;gap:12px;
-margin-top:32px}
-.actions:empty{display:none}.actions .field{width:220px;text-align:left}
-.actions form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
-.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:48px 64px}
-.two h2{margin-bottom:20px}
+.actions{display:grid;gap:12px}.actions:empty{display:none}
+.step form{display:grid;gap:16px}
+.list .actions{display:flex;margin-top:32px}
+.more-about{margin-top:64px}.more-about>h2{margin-bottom:20px}
 .next{list-style:none;counter-reset:next}
 .next li{display:grid;grid-template-columns:44px minmax(0,1fr);padding:16px 0;
 border-top:1px solid var(--line);counter-increment:next}
 .next li:last-child{border-bottom:1px solid var(--line)}
 .next li::before{content:counter(next);color:var(--muted);font:600 18px/1.4 var(--head)}
 .next p{max-width:62ch}
-.facts dt{color:var(--muted);font-size:14px}.facts dd+dt{margin-top:16px}
 
-.meter{width:100%;margin-top:40px}
-progress{display:block;appearance:none;width:100%;height:10px;overflow:hidden;border:0;
-border-radius:999px;background:var(--raise)}
+/* What is planned, one cell for each try. The cells fill up while it runs. */
+.plan .lane{grid-template-columns:minmax(0,190px) minmax(0,1fr) 104px;gap:24px;padding-block:22px}
+.plan .none{background:var(--ground)}.plan .none .name{color:var(--muted)}
+.plan .name{line-height:1.25}
+.count{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.cells{display:flex;gap:4px}
+.cells i{flex:1;max-width:72px;height:32px;border:1px solid var(--edge);border-radius:4px}
+.cells .done{border-color:var(--ink);background:var(--ink)}
+.none .cells .done{border-color:var(--edge);background:var(--edge)}
+.cells .busy{border:2px solid var(--signal)}
+progress{display:block;appearance:none;width:100%;height:14px;overflow:hidden;border:0;
+border-radius:7px;background:var(--raise)}
 progress::-webkit-progress-bar{background:var(--raise)}
-progress::-webkit-progress-value{border-radius:999px;background:var(--signal)}
-progress::-moz-progress-bar{border-radius:999px;background:var(--signal)}
-.meter+.actions{width:100%;justify-content:start;gap:12px 28px;margin-top:20px}
-.meter+.actions>span{padding-block:9px;color:var(--muted);font-variant-numeric:tabular-nums}
-.meter+.actions #trying{margin-right:auto}
+progress::-webkit-progress-value{border-radius:7px;background:var(--ink)}
+progress::-moz-progress-bar{border-radius:7px;background:var(--ink)}
+#trying{min-height:25px;margin-top:14px;font-variant-numeric:tabular-nums}
+.spent{font:600 20px/1.3 var(--head)!important;font-variant-numeric:tabular-nums}
 .steps{list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .steps li{display:grid;grid-template-columns:32px minmax(0,1fr) auto 84px 72px;gap:0 20px;
 padding:12px 20px;font-variant-numeric:tabular-nums}
@@ -162,48 +174,47 @@ padding:12px 20px;font-variant-numeric:tabular-nums}
 .steps b{color:var(--muted);font-weight:400}
 .steps span:nth-last-child(-n+2){text-align:right}
 .steps:empty::before{content:attr(data-empty);display:block;padding:14px 20px;color:var(--muted)}
-.notes>p{color:var(--muted)}.notes>*+*{margin-top:12px}.notes h2{margin:0}
 
-.runs{list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-.runs li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,4fr) 178px 172px;
-align-items:center;gap:8px 28px;padding:20px 24px;transition:background-color 150ms}
-.runs li:hover{background:var(--well)}
-.runs li:first-child{border-radius:11px 11px 0 0}.runs li:last-child{border-radius:0 0 11px 11px}
-.runs li:only-child{border-radius:11px}
-.runs li+li{border-top:1px solid var(--line)}
-.runs h2{font-size:18px}.runs h2 small{display:inline-block;padding:3px 9px;
-border:1px solid var(--line);border-radius:999px;background:var(--ground);color:var(--muted);
-font:500 13px/1.2 var(--text);letter-spacing:0;vertical-align:2px}
-.runs .quiet{font-size:14px}
-.runs li>p{text-wrap:pretty}.runs .cost{font-variant-numeric:tabular-nums}
-.runs li>:last-child{display:grid;gap:4px;justify-items:center}
-.runs li>:last-child :is(.button,form){width:100%}
-.runs form>button{width:100%}
-.runs li:hover :is(button,.button):not(.go,.link){border-color:var(--edge);background:var(--ground)}
-.old{margin-top:16px}.old .runs{border-width:1px 0 0;border-radius:0}
-.old li{grid-template-columns:minmax(0,1fr) 172px;padding:14px 20px}
-.saved{margin-top:24px;font-size:14px}
+/* What still needs you stands in a panel. What is finished is a plain list to read. */
+.list section{margin-top:56px}.list section h2{margin-bottom:16px}
+.runs{list-style:none}
+.runs li{display:grid;grid-template-columns:152px minmax(0,1fr) 72px 176px;align-items:start;
+gap:8px 32px;padding:26px 0;border-top:1px solid var(--line)}
+.runs h3{max-width:34em;font-size:22px;line-height:1.25;text-wrap:pretty}
+.runs h3+.quiet{margin-top:6px}.runs h3+.quiet:empty{display:none}
+.runs h3.live::before{display:inline-block;margin-right:10px;vertical-align:3px}
+.runs small{display:inline-block;margin-left:4px;padding:3px 9px;border:1px solid var(--line);
+border-radius:999px;color:var(--muted);font:500 13px/1.2 var(--text)}
+.when{padding-top:4px;color:var(--muted);font-size:14px}
+.runs .cost{padding-top:2px;font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
+.runs li>:last-child{display:grid;gap:6px;justify-items:center}
+.runs li>:last-child :is(.button,form),.runs form>button{width:100%}
+.open .runs{border:1px solid var(--edge);border-radius:12px;background:var(--panel)}
+.open .runs li{padding:24px}.open .runs li:first-child{border-top:0}
+.old{margin-top:56px}.old li{grid-template-columns:minmax(0,1fr) 176px;padding:16px 20px}
+.old h3{font-size:18px}
+.saved{margin-top:32px;font-size:14px}
 
-@media (max-width:1000px){.runs li{grid-template-columns:minmax(0,1fr) 172px}
-.runs li>:nth-child(n+2):not(:last-child){grid-column:1}
-.runs li>:last-child{grid-column:2;grid-row:1/span 3}}
-@media (max-width:820px){.after{padding-block:44px 64px}.list{padding-top:44px}
-.models,.kinds{grid-template-columns:minmax(0,1fr)}
-.models .for-key{order:1}.models .choice:has(:checked)~.choice{order:2}
-.more .fields{padding-bottom:8px}.ask{margin-bottom:48px}
-.stop{padding-left:18px}.stop .quiet{display:none}.stop button{margin-left:auto}
-.two{grid-template-columns:minmax(0,1fr)}
+@media (max-width:999px){.runs li{grid-template-columns:minmax(0,1fr) auto}
+.runs li>*{grid-column:1/-1}.runs li>.when{grid-column:1;padding:0}
+.runs li>.cost{grid-area:1/2;padding:0}
+.runs li>:last-child{justify-items:start;margin-top:10px}
+.runs li>:last-child :is(.button,form),.runs form>button{width:auto}}
+@media (max-width:820px){.list{padding-block:44px 64px}.split{padding-bottom:64px}
+.ask,.more-about{margin-top:52px}
 .steps li{grid-template-columns:24px minmax(0,1fr) auto auto;gap:0 12px;padding-inline:16px}
-.steps span:nth-child(3){grid-column:2/-1;grid-row:2}
-.meter+.actions>span{padding-block:0}.meter+.actions>span:empty{display:none}}
+.steps span:nth-child(3){grid-column:2/-1;grid-row:2}}
 @media (max-width:620px){html{scroll-padding-top:16px}
 nav{order:9;flex-basis:100%;margin:0 0 0 -8px}nav a{padding:0 12px}
 .picks [role=option]{column-gap:12px}
-.runs li,.old li{grid-template-columns:minmax(0,1fr);padding:18px 20px}
-.runs li>:last-child{grid-area:auto;justify-items:stretch;margin-top:8px}
-.actions>*,.actions :is(form,button,.button,.field){width:100%}
-.stop{border-radius:22px;bottom:10px}.stop label{font-size:14px}.stop .field{display:block}
-.stop button{align-self:end;padding:0 18px}}
+.old li{grid-template-columns:minmax(0,1fr);padding:16px 20px}.open .runs li{padding:20px}
+.runs li>:last-child{grid-column:1/-1;justify-items:stretch}
+.runs li>:last-child :is(.button,form),.runs form>button,.list .actions .button{width:100%}
+.plan .lane{grid-template-columns:minmax(0,1fr) auto;gap:12px}
+.plan :is(.cells,progress){grid-area:2/1/auto/-1}
+:is(.lane .field,form .lane.none,.kind,.models .pick>span){grid-template-columns:minmax(0,1fr)}
+.lane .field>:not(label){grid-column:1}.lane .field label{margin-bottom:10px}
+form .lane.none{gap:4px}.kind>:first-child{padding:0 0 8px}}
 @media (max-width:360px){nav{gap:0}nav a{gap:6px;padding:0 9px}}
 """
 

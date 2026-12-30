@@ -161,7 +161,7 @@ font-weight:500;cursor:pointer;text-decoration:underline;text-decoration-color:v
 .brief{max-width:80ch;margin:12px 0 8px;padding:20px 24px;border:1px solid var(--line);
 border-radius:12px;background:var(--panel);color:var(--ink)}
 .brief>*+*{margin-top:10px}.brief ul{padding-left:20px}
-.ask{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:32px}
+.ask{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 main,main>form{flex:1;display:flex;flex-direction:column}
 .three{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:center;
 gap:16px;padding:14px 24px}
