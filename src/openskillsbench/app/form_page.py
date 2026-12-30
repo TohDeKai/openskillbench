@@ -150,9 +150,9 @@ better, and what it cost.</p>{_skills(fields, offer)}"""
     body = f"""{problem}<form method="post" action="{frame.home}check" novalidate>{band(top)}
 <div class="in after">{_tasks(fields, offer)}{_models(fields, offer, key_source)}
 {_extra(fields)}</div>
-<div class="band stop"><div class="in">{fields.number("total", "Spend at most, in $")}
+<div class="dock stop">{fields.number("total", "Spend at most, in $")}
 <p class="quiet">Nothing starts yet. You see the cost first.</p>
-<button class="go">See the cost</button></div></div></form>
+<button class="go">See the cost</button></div></form>
 <script nonce="{frame.nonce}">{SCRIPT}</script>"""
     return document(frame, "New comparison", body)
 
@@ -182,7 +182,8 @@ def _tasks(fields: _Fields, offer: Offer) -> str:
         )
         columns += f"""<div class="kind" role="group" aria-labelledby="{kind}">
 <h3 id="{kind}">{heading}</h3><p>{about}</p>{choices}</div>"""
-    return f"""<fieldset class="ask"><legend>What should they do?</legend>{fields.error("task")}
+    return f"""<fieldset class="ask"><legend><h2>What should they do?</h2></legend>
+{fields.error("task")}
 <div class="kinds">{columns}</div></fieldset>"""
 
 
@@ -251,7 +252,7 @@ def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -
         "Leave it empty if the model already has one. It goes only to the address of the model, is "
         "never saved, and is gone when you close the app.",
     )
-    return f"""<fieldset class="ask"><legend>Which model does the work?</legend>
+    return f"""<fieldset class="ask"><legend><h2>Which model does the work?</h2></legend>
 {fields.error("model")}<div class="models">
 {fields.choice("model", STAND_IN, free)}{known}
 {fields.choice("model", OTHER, other, _other_model(fields))}

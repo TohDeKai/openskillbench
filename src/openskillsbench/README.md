@@ -8,7 +8,7 @@ This package compares two skills and no skill on one task: a code review, a set 
 | --- | --- |
 | `cli.py` | The `app`, `compare`, `judge`, `report` and `download` commands |
 | `compare.py` | The steps of a comparison, without printing or asking. The command line and the app both use it |
-| `local_server.py` | What every page served on this computer needs to keep other web pages out |
+| `local_server.py` | What every page served on this computer needs to keep other web pages out, and the choice of light or dark |
 | `settings.py` | Reads and checks the settings file |
 | `skills.py` | Checks a skill folder and takes its fingerprint |
 | `sandbox.py`, `docker.py`, `Dockerfile` | Run one review, one try at a bug or a problem, or one page in a sealed container |
@@ -21,8 +21,8 @@ This package compares two skills and no skill on one task: a code review, a set 
 | `verdicts.py` | Picks the judge that belongs to a try at a problem or a bug |
 | `runs.py` | The run folder. It plans, saves and continues a comparison |
 | `results.py`, `page.py`, `results.css` | What all kinds of results share: costs, sentences, and the parts of the page |
-| `number_table.py` | The table with the numbers of each setup, and the badges that compare them with no skill |
-| `look.py`, `look.css`, `fonts/` | The look of every page, with its two typefaces and their licences. [The design document](../../DESIGN.md) explains it |
+| `number_table.py` | The table with the numbers of each setup, and the badges and bars that compare them with no skill |
+| `look.py`, `look.css`, `fonts/`, `logo.svg`, `icon.svg` | The look of every page in light and dark, with the logo and two typefaces. They come from [the brand kit](../../brand/README.md). [The design document](../../DESIGN.md) explains it |
 | `summary.py`, `report.py` | The numbers and the results page for reviews. `report.py` also writes the files for every kind |
 | `model.py` | The data types that the other files share |
 

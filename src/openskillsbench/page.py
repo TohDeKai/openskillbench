@@ -1,6 +1,6 @@
 """The parts of the results page that every kind of task shares.
 
-The green top gives the answer, with one lane for each setup. Everything below it is the evidence.
+The top gives the answer, with one lane for each setup. Everything below it is the evidence.
 """
 
 from __future__ import annotations
@@ -13,13 +13,21 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from openskillsbench.look import FONT_RULE, LOOK
+from openskillsbench.look import (
+    FONT_RULE,
+    LOGO,
+    LOOK,
+    TAB_ICON,
+    alert_box,
+    icon,
+    look_switch,
+)
 from openskillsbench.model import Outcome
 from openskillsbench.results import Comparison, Gap, Review, SetupResult, duration, money
 
 CSS = (Path(__file__).parent / "results.css").read_text()
 # A page without this mark was made with an older look, and can be made again.
-MARK = '<meta name="generator" content="openskillsbench, look 3">'
+MARK = '<meta name="generator" content="openskillsbench, look 4">'
 OUTCOMES = {
     Outcome.FINISHED: "Finished",
     Outcome.TIME_LIMIT: "Stopped at the time limit",
@@ -28,6 +36,11 @@ OUTCOMES = {
     Outcome.ERROR: "Failed",
 }
 COLOUR = {"more": "good", "fewer": "bad", "too close to call": "open"}
+SIGNS = {
+    "more": '<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>',
+    "fewer": '<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>',
+    "too close to call": '<path d="M5 9h14M5 15h14"/>',
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,11 +85,12 @@ def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
 {FONT_RULE}; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">{MARK}
-<title>{text(a)} or {text(b)}? openskillsbench</title>
+<title>{text(a)} or {text(b)}? openskillsbench</title>{TAB_ICON}
 <style>{LOOK}{CSS}</style>
 </head>
 <body>
-{_stand_in(page)}<header class="brand"><div class="in">openskillsbench</div></header>
+<header class="menu"><span class="logo" role="img" aria-label="openskillsbench">{LOGO}</span>
+{look_switch()}</header>{_stand_in(page)}
 <main><div class="band"><div class="in">{top}</div></div>
 <div class="in">{"".join(parts)}</div></main>
 </body>
@@ -87,14 +101,26 @@ def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
 def _stand_in(page: Comparison[Any, Any]) -> str:
     if not page.run.stand_in:
         return ""
-    return """<aside class="alert"><div class="in"><strong>These numbers are made up.</strong>
-<p>No real model was used and nothing was spent. This page only shows that the comparison works.</p>
-</div></aside>"""
+    said = alert_box(
+        "These numbers are made up.",
+        "No real model was used and nothing was spent. This page only shows that the comparison "
+        "works.",
+    )
+    return f'<aside class="alert"><div class="in">{said}</div></aside>'
 
 
 def notice(heading: str, body: str) -> str:
     """The top of a page that has no answer yet."""
     return f'<h1>{heading}</h1><p class="lead">{body}</p>'
+
+
+def headline(sentence: str) -> str:
+    """Most skills have a hyphen in their name, and a line must not break there."""
+    words = (
+        f'<span class="whole">{text(word)}</span>' if "-" in word else text(word)
+        for word in sentence.split()
+    )
+    return f"<h1>{' '.join(words)}</h1>"
 
 
 def answer[R: SetupResult[Any]](
@@ -113,16 +139,21 @@ def answer[R: SetupResult[Any]](
     )
     names = f"{text(between.first.setup.label)} against {text(between.second.setup.label)}"
     words, why = calls(between)
-    return f"""<h1>{text(sentence)}</h1>{said}
+    return f"""{headline(sentence)}{said}
 <div class="lanes">{shown}{_lane(none, none, "")}
 <div class="between"><p><strong>{names}</strong><br>{why}</p>
-<p class="call {COLOUR[between.verdict]}"><strong>{words}</strong></p></div></div>"""
+{_verdict(between, words)}</div></div>"""
 
 
 def _call[R: SetupResult[Any]](gap: Gap[R], calls: Callable[[Gap[R]], tuple[str, str]]) -> str:
     words, why = calls(gap)
-    return f"""<p class="call {COLOUR[gap.verdict]}"><strong>{words}</strong>
-Against no skill: {why[0].lower()}{why[1:]}</p>"""
+    return _verdict(gap, words, f"\n<span>Against no skill: {why[0].lower()}{why[1:]}</span>")
+
+
+def _verdict(gap: Gap[Any], words: str, why: str = "") -> str:
+    """The words always stand beside the colour and the sign, which some people cannot see."""
+    sign = icon(SIGNS[gap.verdict])
+    return f'<p class="call {COLOUR[gap.verdict]}">{sign}<strong>{words}</strong>{why}</p>'
 
 
 def _lane(lane: Lane, none: Lane, call: str) -> str:

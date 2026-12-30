@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>openskillsbench logo</title>
+<style>
+@font-face{font-family:Gabarito;font-weight:400 900;src:url(../fonts/gabarito.woff2)}
+@font-face{font-family:Figtree;font-weight:300 900;src:url(../fonts/figtree.woff2)}
+:root{--page:#030101;--inset:#0f0b0a;--fg:#fdf0d5;--muted:#a39b8a;--subtle:#8c8577;--line:#2a2520;--strong:#524e45;--signal:#f97316;--signal-ink:#fb923c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--muted);font:24px/1.5 Figtree,system-ui,sans-serif}
+section{position:relative;width:1600px;height:900px;margin:0 auto;overflow:hidden;
+background:linear-gradient(#fdf0d50b 1px,#0000 1px) 0 0/48px 48px,linear-gradient(90deg,#fdf0d50b 1px,#0000 1px) 0 0/48px 48px,var(--page)}
+section::before{content:"";position:absolute;inset:0 95px;border:solid var(--line);border-width:0 1px}
+section:has(.plus)::after{content:"";position:absolute;inset:auto 0 48px;border-bottom:1px solid var(--line)}
+.plus{position:absolute;z-index:1;bottom:42px;width:13px;height:13px;background:linear-gradient(var(--subtle),var(--subtle)) 50%/1px 13px no-repeat,linear-gradient(var(--subtle),var(--subtle)) 50%/13px 1px no-repeat}
+.l{left:89px}.r{right:89px}
+h2,h3{margin:0;color:var(--fg);font-family:Gabarito,system-ui,sans-serif;font-weight:600;letter-spacing:-.015em;line-height:1.1}
+h2{font-size:64px;letter-spacing:-.02em}h3{font-size:26px}p{margin:0}img{display:block}b{color:var(--fg);font-weight:500}
+.in{position:absolute;inset:0 144px}
+
+.cover .logo{position:absolute;left:-14px;top:352px;width:1250px}.cover p{position:absolute;left:0;top:590px;font-size:28px}
+
+.idea{display:grid;grid-template-columns:560px 1fr;gap:110px;align-items:center}
+.idea .say p{margin-top:28px;font-size:26px}
+.names{display:grid;grid-template-columns:repeat(3,122.5px);column-gap:30.6px;margin:26px 0 0 65.6px;text-align:center;font-size:19px;color:var(--subtle)}
+
+.cuts{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:44px}
+.cuts figure{margin:0}.box{display:grid;place-items:center;align-content:center;gap:30px;height:420px;border:1px solid var(--line);border-radius:12px;background:var(--inset)}
+.light{background:#fff}.cuts figcaption{margin-top:20px;font-size:20px;line-height:1.45}.cuts h3{margin-bottom:6px}
+.px{display:flex;gap:28px;align-items:end}
+
+.set{position:absolute;inset:0 96px auto;display:grid;grid-template:320px 300px/1.65fr 1fr 1fr;border-bottom:1px solid var(--line)}
+.set div{display:grid;place-items:center;border:solid var(--line);border-width:0 0 1px 1px}.set div:nth-child(3n+1){border-left:0}
+.sw{position:absolute;inset:621px 96px 0;display:grid;grid-template-columns:repeat(4,1fr)}
+.sw div{padding:32px 34px;border-left:1px solid var(--line);font-size:19px;line-height:1.4}.sw div:first-child{border:0}
+.sw i{display:block;width:100%;height:56px;margin-bottom:20px;border-radius:8px;border:1px solid var(--line)}.sw code{font:16px/1.7 ui-monospace,Menlo,monospace;color:var(--subtle)}
+
+.use{display:grid;grid-template-columns:900px 1fr;gap:36px;padding-top:64px}
+.app{width:900px;border:1px solid var(--strong);border-radius:12px}
+.side{display:grid;gap:26px;align-content:start}
+.cap{margin-top:12px;font-size:17px;color:var(--subtle)}
+.tabs{padding:12px 12px 0;border:1px solid var(--line)}.tabs:first-child{border-radius:12px 12px 0 0;background:#dfe1e5}.tabs+.tabs{border-radius:0 0 12px 12px;background:#202124}
+.tab{display:flex;gap:10px;align-items:center;width:270px;padding:10px 14px;border-radius:8px 8px 0 0;background:#fff;color:#222;font-size:16px}.tabs+.tabs .tab{background:#35363a;color:#eee}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--page);overflow:hidden}
+.card .top{display:grid;place-items:center;height:150px;border-bottom:1px dashed var(--line)}
+.card .t{padding:18px 20px 20px;font-size:16px;line-height:1.5}.card h3{margin-bottom:8px;font-size:20px}
+.apps{display:flex;gap:24px;align-items:center;padding:20px 24px;border-radius:12px;background:#3d362f}
+</style>
+</head>
+<body>
+<section class="cover"><div class="in">
+<img class="logo" src="../logo/horizontal-on-dark.svg" alt="openskillsbench">
+<p>Logo and how to use it</p></div><i class="plus l"></i><i class="plus r"></i></section>
+
+<section><div class="in idea">
+<div><img src="../logo/symbol-on-dark.svg" width="560" alt="The symbol: an O cut into three lanes">
+<div class="names"><span>First skill</span><span>Second skill</span><span>No skill</span></div></div>
+<div class="say"><h2>One O, three lanes</h2>
+<p>The O of openskillsbench is cut into the three lanes of the results page. <b>Each lane lands at its own height</b>, because each one gets its own result.</p>
+<p>All three are the same width and the same colour. <b>The logo never picks a winner</b>, and using no skill counts as much as using one.</p></div>
+</div><i class="plus l"></i><i class="plus r"></i></section>
+
+<section><div class="in" style="top:72px">
+<h2>Three drawings of the symbol</h2>
+<div class="cuts">
+<figure><div class="box"><img src="../logo/symbol-on-dark.svg" width="330" alt="The cream symbol on black"></div>
+<figcaption><h3>On dark</h3>The main version. Cream looks heavier on black, so its gaps are slightly wider.</figcaption></figure>
+<figure><div class="box light"><img src="construction.svg" width="390" alt="The circles and lines the symbol is built on"></div>
+<figcaption><h3>On light</h3>Three equal circles, one for each lane. A lane is four times as wide as a gap, and the hole touches the outer edge of both gaps.</figcaption></figure>
+<figure><div class="box"><img src="../logo/symbol-small-on-dark.svg" width="250" alt="The small symbol, enlarged"><div class="px"><img src="../logo/symbol-small-on-dark.svg" width="32" alt="32 pixels"><img src="../logo/symbol-small-on-dark.svg" width="24" alt="24 pixels"><img src="../logo/symbol-small-on-dark.svg" width="16" alt="16 pixels"></div></div>
+<figcaption><h3>Small</h3>For 32 pixels and below. The lanes and gaps are wider, and land on whole pixels at 16 and 32.</figcaption></figure>
+</div></div><i class="plus l"></i><i class="plus r"></i></section>
+
+<section>
+<div class="set">
+<div><img src="../logo/horizontal-on-dark.svg" width="520" alt="Horizontal logo, cream on black"></div>
+<div style="background:var(--inset)"><img src="../logo/symbol-on-dark.svg" width="190" alt="Symbol, cream on black"></div>
+<div><img src="../logo/stacked-on-dark.svg" width="300" alt="Stacked logo, cream on black"></div>
+<div style="background:#fff"><img src="../logo/horizontal-on-light.svg" width="520" alt="Horizontal logo, black on white"></div>
+<div style="background:#fff"><img src="../logo/stacked-on-light.svg" width="300" alt="Stacked logo, black on white"></div>
+<div style="background:var(--inset)"><img src="../logo/wordmark-on-dark.svg" width="300" alt="Name only, cream on black"></div>
+</div>
+<div class="sw">
+<div><i style="background:#fdf0d5"></i><h3>Cream</h3><code>#FDF0D5</code><p>The logo on dark</p></div>
+<div><i style="background:#030101;border-color:var(--strong)"></i><h3>Warm black</h3><code>#030101</code><p>The page behind it</p></div>
+<div><i style="background:#111"></i><h3>Ink</h3><code>#111111</code><p>The logo on light</p></div>
+<div><i style="background:#f97316"></i><h3>Signal orange</h3><code>#F97316</code><p>Near the logo, never in it</p></div>
+</div></section>
+
+<section><div class="in use" style="inset:0 124px">
+<div><img class="app" src="app-screen.png" alt="The Compare page restyled in the new colours"><p class="cap">What the Compare page could look like in this style. The app itself is still green.</p></div>
+<div class="side">
+<div class="card"><div class="top"><img src="../logo/stacked-on-dark.svg" width="230" alt="openskillsbench"></div><div class="t"><h3>openskillsbench</h3>Runs rival skills and no skill on the same tasks, and shows which is worth installing.</div></div>
+<div><div class="tabs"><div class="tab"><img src="../icons/favicon-16.png" width="16" height="16" alt="">openskillsbench</div></div><div class="tabs"><div class="tab"><img src="../icons/favicon-16.png" width="16" height="16" alt="">openskillsbench</div></div></div>
+<div><div class="apps"><img src="../icons/icon-512.png" width="112" alt="App icon"><img src="../icons/icon-192.png" width="72" alt="App icon, smaller"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjggMjAgMjIwIDIyMCIgcm9sZT0iaW1nIj48dGl0bGU+VG9oIERlIEthaTwvdGl0bGU+PHBhdGggZmlsbD0iI2ZkZjBkNSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNTYgMjBIMTIwQTg4IDg4IDAgMCAxIDEyMCAxOTZINTZaIE0xMTYgNzZWMTIwSDEzOFY3NlogTTE2MiA3NlYxMjBIMTg0Vjc2WiIvPjxwYXRoIGZpbGw9IiNmOTczMTYiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTI4IDE2OEg0OFYxOTZIODhWMjE4SDI4WiBNMTIyIDE5NkgxNDZWMjE4SDE4MFYyNDBIMTIyWiIvPjwvc3ZnPgo=" width="104" alt="The Toh De Kai logo"></div><p class="cap">The app icon beside the Toh De Kai logo</p></div>
+</div></div></section>
+</body>
+</html>

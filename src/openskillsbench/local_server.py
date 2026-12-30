@@ -6,6 +6,7 @@ a secret, and a form is accepted only when the browser says that it comes from h
 
 from __future__ import annotations
 
+import re
 import secrets
 import sys
 from collections.abc import Mapping
@@ -13,7 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs
 
+from openskillsbench.look import LOOK_COOKIE
+
 HOST = "127.0.0.1"
+CHOSEN_LOOK = re.compile(rf"(?:^|; ){LOOK_COOKIE}=(light|dark)(?:;|$)")
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -46,6 +50,12 @@ class LocalHandler(BaseHTTPRequestHandler):
     def is_ours(self, token: str) -> bool:
         return secrets.compare_digest(token.encode(), self.token.encode())
 
+    @property
+    def look(self) -> str:
+        """Light or dark, if that was chosen. Every port of this computer gets the same cookies."""
+        found = CHOSEN_LOOK.search(self.headers.get("cookie", ""))
+        return found[1] if found else ""
+
     def read_form(self, most_bytes: int) -> dict[str, list[str]] | None:
         length = self.headers.get("content-length", "")
         if not length.isdigit() or int(length) > most_bytes:
@@ -59,7 +69,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         """Send a page whose only script and style are the ones that carry the nonce."""
         rules = {
             "default-src": "'none'",
-            "img-src": "'self'",
+            "img-src": "'self' data:",
             "font-src": "data:",
             "style-src": f"'nonce-{nonce}'",
             "script-src": f"'nonce-{nonce}'",

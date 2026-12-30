@@ -35,7 +35,7 @@ A web app served from the user's own computer. Runs use an API key from whicheve
 
 ## Brand Commitments
 
-Plain, direct wording. No existing logo, palette or typeface is binding.
+Plain, direct wording. The logo, colours and letters are in `brand/`, and `DESIGN.md` says how the app uses them. The name is still undecided.
 
 ## Evidence on Hand
 

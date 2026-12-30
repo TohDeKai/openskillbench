@@ -21,6 +21,7 @@ from openskillsbench.app.layout import (
 )
 from openskillsbench.app.library import PastRun, Standing
 from openskillsbench.compare import Step
+from openskillsbench.look import alert_box
 from openskillsbench.model import BriefSet, LimitError, Outcome
 from openskillsbench.results import duration, money
 from openskillsbench.runs import Order, Run
@@ -80,9 +81,12 @@ def now_page(frame: Frame, current: Comparison, errors: Mapping[str, str] | None
 <div class="actions"><span id="spent">{parts["spent"]}</span>
 <span id="trying">{parts["trying"]}</span>{_actions(frame, current, errors or {})}</div>"""
     about = "".join(f"<p>{line}</p>" for line in _about(order))
-    body = f"""{_problem(current)}<div class="alert" role="alert" id="lost" hidden><div class="in">
-<strong>The app does not answer</strong><p>If you closed it in the terminal, start it again and go
-on from My runs.</p></div></div>
+    lost = alert_box(
+        "The app does not answer",
+        "If you closed it in the terminal, start it again and go on from My runs.",
+    )
+    body = f"""{_problem(current)}<div class="alert" role="alert" id="lost" hidden>
+<div class="in">{lost}</div></div>
 <div id="live" data-phase="{phase}" data-from="{frame.home}now/state"
 {"" if current.is_over else "data-busy"}>{band(top)}<div class="in after two">
 <section aria-labelledby="tries"><h2 id="tries">Finished, the last one first</h2>

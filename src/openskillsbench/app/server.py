@@ -166,5 +166,5 @@ class _Handler(LocalHandler):
         self, make: Callable[..., str], *given: object, status: int = 200, **more: object
     ) -> None:
         nonce = secrets.token_urlsafe(16)
-        frame = Frame(self._home, nonce, is_running=self.session.is_busy)
+        frame = Frame(self._home, nonce, is_running=self.session.is_busy, look=self.look)
         self.send_page(make(frame, *given, **more), nonce, ASKS_ITSELF, status)

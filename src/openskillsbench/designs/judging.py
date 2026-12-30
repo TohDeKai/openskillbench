@@ -177,7 +177,7 @@ class _Handler(LocalHandler):
     def _page(self, make: Callable[..., str], *given: object) -> None:
         nonce = secrets.token_urlsafe(16)
         live_pages = {"frame-src": f"http://{LIVE_HOST}:{self.port}"}
-        self.send_page(make(*given, nonce=nonce), nonce, live_pages)
+        self.send_page(make(*given, nonce=nonce, look=self.look), nonce, live_pages)
 
     def _live(self, path: str) -> None:
         match path.split("/"):

@@ -7,7 +7,7 @@ from datetime import datetime
 from html import escape
 
 from openskillsbench.app.style import CSS, SCRIPT
-from openskillsbench.look import LOOK
+from openskillsbench.look import LOGO, LOOK, TAB_ICON, alert_box, look_switch
 from openskillsbench.model import Model
 from openskillsbench.runs import Run
 from openskillsbench.tasks import known_tasks, title_of
@@ -21,6 +21,8 @@ class Frame:
     home: str
     nonce: str
     is_running: bool = False
+    # Light or dark, if that was chosen before.
+    look: str = ""
 
 
 def text(value: object) -> str:
@@ -33,18 +35,18 @@ def document(frame: Frame, title: str, body: str, *, here: str = "") -> str:
     if frame.is_running:
         links.append(("now", "Running now"))
     menu = "".join(
-        f'<a href="{frame.home}{name}"{" aria-current=page" if name == here else ""}>'
-        f"{text(label)}</a>"
+        f'<a href="{frame.home}{name}"{" aria-current=page" if name == here else ""}'
+        f"{' class=live' if name == 'now' else ''}>{text(label)}</a>"
         for name, label in links
     )
     return f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{text(title)}, openskillsbench</title>
+<title>{text(title)}, openskillsbench</title>{TAB_ICON}
 <style nonce="{frame.nonce}">{LOOK}{CSS}</style></head>
 <body>
-<header class="menu"><div class="in"><b>openskillsbench</b>
-<nav aria-label="Main">{menu}</nav></div></header>
+<header class="menu"><a class="logo" href="{frame.home}" aria-label="openskillsbench">{LOGO}</a>
+<nav aria-label="Main">{menu}</nav>{look_switch(frame.look)}</header>
 <main>{body}</main>
 <script nonce="{frame.nonce}">{SCRIPT}</script>
 </body>
@@ -53,14 +55,14 @@ def document(frame: Frame, title: str, body: str, *, here: str = "") -> str:
 
 
 def band(body: str) -> str:
-    """The green top of a page. It holds the one thing that the page is about, and the next step."""
+    """The top of a page. It holds the one thing that the page is about, and the next step."""
     return f'<div class="band"><div class="in">{body}</div></div>'
 
 
 def alert(heading: str, body: str) -> str:
     """Goes above the band, so that it is read first."""
-    return f"""<div class="alert" role="alert"><div class="in"><strong>{text(heading)}</strong>
-<p>{text(body)}</p></div></div>"""
+    shown = alert_box(text(heading), text(body))
+    return f'<div class="alert" role="alert"><div class="in">{shown}</div></div>'
 
 
 def made_up_note(run_is_made_up: bool) -> str:

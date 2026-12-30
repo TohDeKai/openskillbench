@@ -70,6 +70,29 @@ def test_only_the_page_that_was_opened_can_use_the_app(
     assert not root.exists()
 
 
+@pytest.mark.parametrize(
+    ("cookie", "chosen"),
+    [
+        ("", ""),
+        ("openskillsbench-look=dark", "dark"),
+        ("other=1; openskillsbench-look=light; more=2", "light"),
+        ("openskillsbench-look=", ""),
+        ('openskillsbench-look="><script>', ""),
+        ("openskillsbench-look=darker", ""),
+        ("my-openskillsbench-look=dark", ""),
+    ],
+)
+def test_the_app_opens_in_the_colours_that_were_chosen_before(
+    root: Path, home: Path, cookie: str, chosen: str
+) -> None:
+    with opened(root, home) as app:
+        page = app.ask("GET", app.start, Cookie=cookie).text
+
+    switch = re.findall(r'name="look" id="[^"]+" value="([^"]*)"[^>]*?( checked)?>', page)
+    assert [value for value, _ in switch] == ["light", "dark", ""]
+    assert [value for value, is_checked in switch if is_checked] == [chosen]
+
+
 def test_the_app_lets_no_other_page_show_it_or_add_scripts(root: Path, home: Path) -> None:
     with opened(root, home) as app:
         first, second = app.get(), app.get()

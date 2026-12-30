@@ -119,8 +119,8 @@ def frame(name: str, title: str, label: str) -> str:
 <style>{LOOK}{CSS}</style>
 </head>
 <body>
-<header class="band"><h1>{label}</h1><p>{title}</p>
-<fieldset><legend>Width</legend>
+<header><h1>{label}</h1><p>{title}</p>
+<fieldset class="size"><legend>Width</legend>
 <label><input type="radio" name="width" checked><span>Full</span></label>
 <label><input type="radio" name="width" id="narrow"><span>Phone</span></label></fieldset>
 <a class="button" href="../results.html">Back to the results</a></header>
@@ -131,19 +131,14 @@ def frame(name: str, title: str, label: str) -> str:
 
 
 CSS = """
-body{height:100vh;display:flex;flex-direction:column;background:var(--line)}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 24px}
-h1{font-size:24px}
-.button,span{min-height:40px;padding:0 14px;font:700 17px/1.2 var(--head)}
-span{display:grid;place-items:center;border:2px solid #fff;color:#fff}
-fieldset{display:flex;align-items:center;margin-left:auto}
-legend{float:left;padding:0;margin-right:12px;font:17px/1.5 var(--text);letter-spacing:0}
-label{position:relative}label+label span{border-left:0}
-input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-input:checked+span{background:#fff;color:var(--ink)}
-input:focus-visible+span{outline:3px solid var(--open);outline-offset:2px}
+body{height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 24px;
+border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:20px;letter-spacing:-.01em}
+header p{color:var(--muted)}
+.size{margin-left:auto}
 iframe{flex:1;width:100%;margin:0 auto;border:0;background:#fff}
 body:has(#narrow:checked) iframe{width:375px;max-width:100%}
-@media (max-width:860px){header{padding:10px 16px}fieldset{margin-left:0}}
-@media (max-width:480px){fieldset{display:none}}
+@media (max-width:860px){header{padding:8px 16px}.size{margin-left:0}}
+@media (max-width:480px){.size{display:none}}
 """

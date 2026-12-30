@@ -46,6 +46,13 @@ USES = {
     "emptied": [["click", OTHER], ["press", "Backspace"], ["click", "h1"]],
     "button": [["click", f"{FIELD}+button"], ["click", f"{FIELD}+button"]],
     "tab": [["click", "h1"], ["press", "Tab"]],
+    "dark": [["click", "#look-dark"], ["click", FIELD], ["press", "ArrowDown"]],
+    "light": [
+        ["click", "#look-dark"],
+        ["click", "#look-light"],
+        ["click", FIELD],
+        ["press", "ArrowDown"],
+    ],
     "folds": [
         ["click", "h1"],
         ["click", ".choice:has(:checked) .fold summary"],
@@ -64,7 +71,7 @@ USES = {
     ],
 }
 Seen = dict[str, list[dict[str, Any]]]
-HIGHLIGHTED_ROW = [0xD9, 0xEC, 0xE1]
+GROUNDS = {"light": [0xF8, 0xF7, 0xF4], "dark": [0x03, 0x01, 0x01]}
 
 
 def contrast(one: list[int], other: list[int]) -> float:
@@ -209,17 +216,19 @@ def test_a_description_is_one_small_line_below_the_name_if_there_is_one(seen: Se
 
 
 @pytest.mark.docker
-def test_the_name_stands_out_then_the_description_then_the_place(seen: Seen) -> None:
-    levels = seen["browse"][0]["levels"]
+@pytest.mark.parametrize("look", ["light", "dark"])
+def test_the_name_stands_out_then_the_description_then_the_place(seen: Seen, look: str) -> None:
+    opened = seen[look][-1]
+    levels, row = opened["levels"], opened["row"]
+    assert opened["ground"] == GROUNDS[look]
     assert len(levels) == 2
     for name, about, place in levels:
         assert name["size"] > about["size"] > place["size"]
         assert name["weight"] > about["weight"] == place["weight"]
-        assert name["color"] == [0, 0, 0]
         assert place["left"] >= name["right"]
         for quiet in (about, place):
-            assert len(set(quiet["color"])) == 1, "a plain grey"
-            assert contrast(quiet["color"], HIGHLIGHTED_ROW) >= 4.5
+            assert contrast(name["color"], row) > 2 * contrast(quiet["color"], row)
+            assert contrast(quiet["color"], row) >= 4.5
 
 
 @pytest.mark.docker

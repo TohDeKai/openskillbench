@@ -19,6 +19,7 @@ from test_runs import (
 
 from openskillsbench import runs
 from openskillsbench.model import Attempt, UserError
+from openskillsbench.page import headline
 from openskillsbench.report import write_results
 
 ATTACK = '</td><script>alert(1)</script><img src=x onerror="alert(2)">'
@@ -101,9 +102,29 @@ def test_the_page_needs_nothing_from_outside(tmp_path: Path) -> None:
     page = page_of(finish(tmp_path, {}), tmp_path)
 
     assert "default-src 'none'; style-src 'unsafe-inline'" in page
-    assert not re.search(r"<(script|link|img|iframe)|@import|\b(src|href)=", page)
-    assert set(re.findall(r"url\(([^,]+),", page)) == {"data:font/otf;base64"}
+    assert page.count('<link rel="icon" href="data:image/svg+xml;base64,') == 1
+    rest = re.sub(r'<link rel="icon" href="data:[^"]+">', "", page)
+    assert not re.search(r"<(script|link|img|iframe)|@import|\b(src|href)=", rest)
+    assert set(re.findall(r"url\(([^,]+),", page)) == {"data:font/woff2;base64"}
     assert "font-src data:" in page
+
+
+def test_light_and_dark_can_be_chosen_without_a_script(tmp_path: Path) -> None:
+    page = page_of(finish(tmp_path, {}), tmp_path)
+
+    assert re.findall(r'name="look" id="([^"]+)"', page) == ["look-light", "look-dark", "look-auto"]
+    assert re.findall(r'name="look" id="([^"]+)"[^>]* checked>', page) == ["look-auto"]
+    for look in ("light", "dark"):
+        assert f":has(#look-{look}:checked)){{color-scheme:{look}}}" in page
+
+
+def test_the_name_of_a_skill_is_never_split_in_the_headline() -> None:
+    shown = headline("On this task, careful-review found more bugs than <no-skill>.")
+
+    assert shown == (
+        '<h1>On this task, <span class="whole">careful-review</span> found more bugs than '
+        '<span class="whole">&lt;no-skill&gt;.</span></h1>'
+    )
 
 
 @pytest.mark.parametrize("stand_in", [True, False])
