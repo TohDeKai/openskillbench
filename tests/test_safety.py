@@ -523,6 +523,45 @@ def test_every_call_thinks_as_much_as_was_set_whatever_the_skill_says(
     assert all(given == {"effort": "low"} for given in asked), asked
 
 
+def test_a_model_on_this_computer_gets_the_skill_and_every_note_but_no_late_system_message(
+    review: ReviewRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[list[dict[str, Any]]] = []
+    tools: list[set[str]] = []
+    calls: list[Call] = []
+    plan = standin._Provider.review
+
+    def note(provider: standin._Provider, request: dict[str, Any]) -> standin._Review:
+        asked.append(request["messages"])
+        tools.append({tool["name"] for tool in request["tools"]})
+        return plan(provider, request)
+
+    monkeypatch.setattr(standin._Provider, "review", note)
+    assert review.model.is_local
+
+    # Claude Code sends such messages only to a model that it does not know.
+    model = replace(review.model, name="some-unknown-model", context=65_536)
+    skill = write_skill(tmp_path, "careful")
+    attempt = sandbox.run_review(replace(review, model=model, skill=skill), calls.append)
+
+    assert attempt.outcome is Outcome.FINISHED, attempt.detail
+    assert len(asked) >= 3
+    assert all(call.has_skill for call in calls)
+    # If Claude Code does not know the refusal, it also stops to search for tools and sends all.
+    assert all("ToolSearch" in names for names in tools)
+    assert {message["role"] for messages in asked for message in messages} == {"user", "assistant"}
+    assert all("Primary working directory: /work" in json.dumps(messages) for messages in asked)
+
+
+def test_claude_code_is_told_how_much_fits_in_the_model(review: ReviewRequest) -> None:
+    show = ("printenv", "CLAUDE_CODE_MAX_CONTEXT_TOKENS")
+
+    told = sandbox._run(replace(review, model=replace(review.model, context=65_536)), ignore, show)
+
+    assert told.transcript.strip() == b"65536"
+    assert sandbox._run(review, ignore, show).transcript == b""
+
+
 def test_a_try_can_be_stopped_from_another_thread_and_leaves_nothing_behind(
     review: ReviewRequest,
 ) -> None:

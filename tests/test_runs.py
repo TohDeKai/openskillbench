@@ -467,6 +467,25 @@ def test_a_run_from_before_thinking_could_be_set_still_goes_on(tmp_path: Path) -
     assert runs.find_unfinished(tmp_path / "runs", order) == run
 
 
+def test_a_run_from_before_the_context_could_be_set_still_loads(tmp_path: Path) -> None:
+    order = make_order(tmp_path)
+    run = start(tmp_path, order)
+    file = run.folder / "run.json"
+    data = json.loads(file.read_bytes())
+    del data["settings"]["model"]["context"]
+    file.write_text(json.dumps(data))
+
+    assert runs.load_run(run.folder).settings.model.context is None
+    assert runs.find_unfinished(tmp_path / "runs", order) is not None
+
+
+def test_another_context_is_another_comparison(tmp_path: Path) -> None:
+    order = make_order(tmp_path)
+    small = replace(order.settings, model=replace(order.settings.model, context=65_536))
+
+    assert runs.identity(order) != runs.identity(replace(order, settings=small))
+
+
 def test_the_thinking_that_was_set_is_kept_with_the_run(tmp_path: Path) -> None:
     order = make_order(tmp_path)
     less = replace(order.settings, model=replace(order.settings.model, thinking="low"))

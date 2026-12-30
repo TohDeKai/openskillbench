@@ -104,6 +104,7 @@ def identity(order: Order) -> str:
         alone.reply(""),
         # Left out when it is not set, so that older runs can still go on.
         *([f"thinking: {model.thinking}"] if model.thinking else ()),
+        *([f"context: {model.context}"] if model.context else ()),
     ]
     return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
 

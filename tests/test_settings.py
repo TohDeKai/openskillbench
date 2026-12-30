@@ -24,6 +24,20 @@ total = 5.00
 per_review = 0.50
 minutes = 15
 """
+LOCAL = """
+skills = ["one", "two"]
+runs = 5
+task = "refunds"
+[model]
+address = "http://localhost:8080"
+name = "some-model"
+context = 65536
+[limits]
+minutes = 60
+"""
+
+
+PRICED = "[prices]\ninput = 1\ncache_write = 1\ncache_read = 1\noutput = 1\n[limits]"
 
 
 def load(folder: Path, text: str) -> Settings:
@@ -71,8 +85,70 @@ def test_how_much_the_model_thinks_can_be_set_or_left_alone(tmp_path: Path) -> N
     ["http://localhost:11434", "http://127.0.0.1:8000/v", "http://host.docker.internal:9"],
 )
 def test_a_model_on_this_computer_may_use_plain_http(tmp_path: Path, address: str) -> None:
-    text = GOOD.replace("https://api.example.com/anthropic", address)
-    assert load(tmp_path, text).model.address == address
+    assert load(tmp_path, LOCAL.replace("http://localhost:8080", address)).model.address == address
+
+
+def test_a_model_on_this_computer_needs_no_key_no_prices_and_no_limit_in_dollars(
+    tmp_path: Path,
+) -> None:
+    settings = load(tmp_path, LOCAL)
+
+    assert settings.model.is_local
+    assert settings.model.is_free
+    assert settings.model.key_variable == ""
+    assert settings.model.context == 65536
+    assert settings.limits.review_minutes == 60
+
+
+def test_a_local_address_that_passes_calls_on_to_a_paid_provider_keeps_its_key_and_prices(
+    tmp_path: Path,
+) -> None:
+    model = load(
+        tmp_path, GOOD.replace("https://api.example.com/anthropic", "http://localhost:4000")
+    ).model
+
+    assert model.context is None
+    assert model.key_variable == "SOME_API_KEY"
+    assert model.prices.output == 1.20
+    assert not model.is_free
+
+
+def test_a_provider_may_have_a_context_but_needs_none(tmp_path: Path) -> None:
+    text = GOOD.replace("[prices]", "context = 200000\n[prices]")
+
+    assert load(tmp_path, text).model.context == 200_000
+    assert load(tmp_path, GOOD).model.context is None
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "says"),
+    [
+        ("context = 65536\n", "", "model.context is missing"),
+        ("65536", "32768", "at least 64,000"),
+        ("65536", '"64k"', "whole number"),
+        ("65536", "true", "whole number"),
+        (":8080", ":8080/v1", "without /v1"),
+        # Once it has prices, it costs money, so it needs limits.
+        ("[limits]", PRICED, "limits.total is missing"),
+        # Half a price list would count some of the cost as nothing.
+        ("[limits]", "[prices]\ninput = 1\n[limits]", "prices.cache_write is missing"),
+    ],
+)
+def test_says_what_is_wrong_with_the_settings_of_a_model_on_this_computer(
+    tmp_path: Path, before: str, after: str, says: str
+) -> None:
+    assert before in LOCAL
+    with pytest.raises(UserError) as error:
+        load(tmp_path, LOCAL.replace(before, after))
+
+    assert says in str(error.value)
+
+
+def test_a_provider_still_needs_a_key_and_prices(tmp_path: Path) -> None:
+    with pytest.raises(UserError, match=r"model\.key is missing"):
+        load(tmp_path, GOOD.replace('key = "SOME_API_KEY"\n', ""))
+    with pytest.raises(UserError, match="prices is missing"):
+        load(tmp_path, GOOD[: GOOD.index("[prices]")] + GOOD[GOOD.index("[limits]") :])
 
 
 @pytest.mark.parametrize(
@@ -135,11 +211,13 @@ def test_a_missing_file_is_named(tmp_path: Path) -> None:
         load_settings(tmp_path / "nowhere.toml")
 
 
-def test_the_example_loads_and_points_at_the_example_skills() -> None:
-    path = Path(__file__).parent.parent / "examples" / "deepseek.toml"
+@pytest.mark.parametrize("name", ["deepseek.toml", "local.toml"])
+def test_the_examples_load_and_point_at_the_example_skills(name: str) -> None:
+    path = Path(__file__).parent.parent / "examples" / name
 
     settings = load_settings(path)
 
     assert [folder.name for folder in settings.skills] == ["careful-review", "quick-review"]
     assert all((folder / "SKILL.md").is_file() for folder in settings.skills)
-    assert settings.model.key_variable == tomllib.loads(path.read_text())["model"]["key"]
+    assert settings.model.key_variable == tomllib.loads(path.read_text())["model"].get("key", "")
+    assert settings.model.is_free is (name == "local.toml")

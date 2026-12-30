@@ -110,13 +110,16 @@ def stand_in(task: AnyTask, prices: Prices, seed: int = 0) -> Iterator[tuple[Mod
 
 
 def _part(task: AnyTask, text: str) -> Task | Problem | Case | Brief:
-    """The part of the task that this conversation is about."""
+    """The part of the task that this conversation is about.
+
+    Claude Code takes the line break off a prompt that comes last in a message.
+    """
     if isinstance(task, ProblemSet):
-        return next(problem for problem in task.problems if prompt_for(problem) in text)
+        return next(it for it in task.problems if prompt_for(it).rstrip() in text)
     if isinstance(task, CaseSet):
-        return next(case for case in task.problems if fixes.prompt_for(case) in text)
+        return next(it for it in task.problems if fixes.prompt_for(it).rstrip() in text)
     if isinstance(task, BriefSet):
-        return next(brief for brief in task.briefs if designs.prompt_for(brief) in text)
+        return next(it for it in task.briefs if designs.prompt_for(it).rstrip() in text)
     return task
 
 

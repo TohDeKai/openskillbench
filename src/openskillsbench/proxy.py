@@ -69,6 +69,8 @@ class Config:
     listen: str
     port: int
     skill_marker: str
+    # The model's template takes a system message only as the first one.
+    system_only_first: bool
 
     def has_skill(self, body: bytes) -> bool:
         in_json = json.dumps(self.skill_marker)[1:-1].encode()
@@ -103,6 +105,25 @@ def check_request(body: bytes, *, is_message: bool) -> dict[str, Any]:
     if is_message and (type(max_tokens) is not int or max_tokens < 1):
         raise Refusal("max_tokens must be a whole number above zero")
     return request
+
+
+# In the words of Anthropic's API, because Claude Code goes by them. After a shorter text it tried
+# other things first, and from then on sent every tool in full: 80 KB for each call, not 52.
+LATE_SYSTEM = (
+    'Unexpected role "system". The Messages API accepts a top-level `system` parameter, not '
+    '"system" as an input message role.'
+)
+
+
+def refuse_late_system_messages(messages: object) -> None:
+    """Claude Code answers this by sending the text in the user's messages, from then on.
+
+    A model server on this computer would fail with a 500 instead, which only makes it try again.
+    See "Automatic retry" on https://code.claude.com/docs/en/llm-gateway-protocol.
+    """
+    for number, message in enumerate(messages if isinstance(messages, list) else ()):
+        if isinstance(message, dict) and message.get("role") == "system":
+            raise Refusal(f"messages.{number}: {LATE_SYSTEM}")
 
 
 def _refuse_provider_tool(tool: object) -> None:
@@ -284,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self._read_body()
             request = check_request(body, is_message=path == MESSAGES)
+            if config.system_only_first:
+                refuse_late_system_messages(request.get("messages"))
         except Refusal as refusal:
             return self._refuse(400, "invalid_request_error", str(refusal))
         if path == MESSAGES:

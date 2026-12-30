@@ -76,7 +76,7 @@ border:2px solid currentColor;border-radius:50%;cursor:pointer}
 .choice:has(>.pick :checked)>.more{display:block}
 .more,.for-key{margin-top:8px;padding:20px 22px;background:var(--tint)}
 .for-key .field{max-width:560px}
-.models:has([value="stand-in"]:checked) .for-key{display:none}
+.models:has([data-no-key]:checked) .for-key{display:none}
 .models .for-key{margin-top:0;padding-top:0}.more>*+*{margin-top:16px}
 .more .fold{border:0}.more .fold>summary{padding-block:0}
 .ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));
