@@ -8,6 +8,7 @@ from pathlib import Path
 
 from openskillsbench.app.form import (
     CAN_BE_MEASURED,
+    LOCAL,
     OTHER,
     STAND_IN,
     Offer,
@@ -83,9 +84,12 @@ autocomplete="off" spellcheck="false" placeholder="Choose a skill"{self._state(n
 <input id="key" name="key" {kind}{self._state("key", help_text)}>{self._notes("key", help_text)}
 </div>"""
 
-    def choice(self, name: str, value: str, body: str, more: str = "") -> str:
+    def choice(
+        self, name: str, value: str, body: str, more: str = "", *, needs_key: bool = True
+    ) -> str:
         """One of several, with what belongs to it. That shows only while it is chosen."""
         checked = " checked" if first(self.values, name) == value else ""
+        checked += "" if needs_key else " data-no-key"
         inside = f'<div class="more">{more}</div>' if more else ""
         return f"""<div class="choice"><label class="pick"><input type="radio" name="{name}"
 value="{escape(value)}"{checked}><span>{body}</span></label>{inside}</div>"""
@@ -256,9 +260,11 @@ def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -
             model_id(model),
             f"<strong>{text(model.name)}</strong>{text(host(model))}. {text(key_source(model))}.",
             f'<p class="help">{_prices(model)}</p>',
+            needs_key=bool(model.key_variable),
         )
         for model in offer.models
     )
+    local = "<strong>A model on this computer</strong>Free. It needs no key, only time."
     other = "<strong>Another model</strong>From any provider with an address in Anthropic’s format."
     key = fields.key(
         "API key",
@@ -267,9 +273,31 @@ def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -
     )
     return f"""<fieldset class="ask"><legend><h2>Which model does the work?</h2></legend>
 {fields.error("model")}<div class="models">
-{fields.choice("model", STAND_IN, free)}{known}
+{fields.choice("model", STAND_IN, free, needs_key=False)}{known}
+{fields.choice("model", LOCAL, local, _local_model(fields), needs_key=False)}
 {fields.choice("model", OTHER, other, _other_model(fields))}
 <div class="for-key">{key}</div></div></fieldset>"""
+
+
+def _local_model(fields: _Fields) -> str:
+    address = fields.text(
+        "local_address",
+        "Address",
+        'spellcheck="false" placeholder="http://localhost:11434" ',
+        "Ollama uses port 11434, LM Studio 1234 and llama.cpp 8080.",
+    )
+    name = fields.text(
+        "local_name", "Name of the model", 'spellcheck="false" ', "As that program lists it."
+    )
+    context = fields.number(
+        "context",
+        "Context, in tokens",
+        "The same number that the model was started with. It must be 64000 or more.",
+        "1",
+    )
+    return f"""<p>Start the model first, in a program that offers Anthropic’s format, such as
+Ollama, LM Studio or llama.cpp. It is slower than a provider, so give each try more minutes under
+“More settings”.</p><div class="fields">{address}{name}{context}</div>"""
 
 
 def _other_model(fields: _Fields) -> str:
@@ -287,6 +315,8 @@ def _other_model(fields: _Fields) -> str:
 
 
 def _prices(model: Model) -> str:
+    if model.is_free:
+        return "It has no price, so nothing is spent."
     it = model.prices
     return (
         f"$ per million tokens: {it.input:g} input, {it.cache_write:g} written to cache, "

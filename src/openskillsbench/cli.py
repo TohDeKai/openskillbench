@@ -18,6 +18,7 @@ from openskillsbench.compare import (
     RUNS_FOLDER,
     Preview,
     carry_out,
+    check_answers,
     check_ready,
     connect,
     make_order,
@@ -191,6 +192,8 @@ def _compare(options: argparse.Namespace, command: str) -> int:
     check_ready(task, settings.runs, only)
     sandbox.check_docker()
     own_key = None if options.stand_in else _key_of(settings)
+    if not options.stand_in:
+        check_answers(settings.model)
     order = make_order(settings, make_setups(skills), task, made_up=options.stand_in)
     found = runs.find_unfinished(RUNS_FOLDER, order)
     print(_what_will_run(preview(order, found, only)))
@@ -218,7 +221,9 @@ def _compare(options: argparse.Namespace, command: str) -> int:
     return 0
 
 
-def _key_of(settings: Settings) -> str:
+def _key_of(settings: Settings) -> str | None:
+    if not settings.model.key_variable:
+        return None
     key = os.environ.get(settings.model.key_variable, "").strip()
     if not key:
         raise UserError(
@@ -257,6 +262,9 @@ def _what_will_run(plan: Preview) -> str:
     where = "" if order.stand_in else f" at {settings.model.address}"
     thinking = f", {it} thinking" if (it := settings.model.thinking) else ""
     spent = f", {money(runs.spent(found))} used so far" if found else ""
+    dollars = f"{money(limits.total_usd)} in total{spent}; {money(limits.review_usd)} and "
+    if settings.model.is_free:
+        dollars = ""
     lines = [
         f"Task      {order.task.title}",
         f"Setups    {', '.join(setup.label for setup in order.setups)}",
@@ -264,8 +272,7 @@ def _what_will_run(plan: Preview) -> str:
         f"{kind.tries:<9} {plan.left} to do, {plan.done} already done, {each}",
         *_rounds(plan),
         *_what_it_costs(plan),
-        f"Limits    {money(limits.total_usd)} in total{spent}; "
-        f"{money(limits.review_usd)} and {limits.review_minutes:g} minutes for each one",
+        f"Limits    {dollars}{limits.review_minutes:g} minutes for each one",
     ]
     if found:
         lines.append(f"Going on with {found.folder}")
@@ -283,6 +290,9 @@ def _what_it_costs(plan: Preview) -> Iterator[str]:
     if plan.order.stand_in:
         yield "Cost      Nothing is spent: this uses a stand-in model, not a real one."
         yield "          All results and costs it shows are made up."
+        return
+    if plan.order.settings.model.is_free:
+        yield "Cost      Nothing is spent: the model has no price."
         return
     low, high = plan.cost
     yield f"Cost      {money(low)} to {money(high)} for what is to do. This is a guess."

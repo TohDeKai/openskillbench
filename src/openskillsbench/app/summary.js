@@ -17,7 +17,8 @@ function skillsChosen() {
 
 function modelChosen() {
   const picked = chosenOf("model");
-  if (picked?.value === "other") return setup.elements.name.value.trim();
+  const typed = { other: "name", local: "local_name" }[picked?.value];
+  if (typed) return setup.elements[typed].value.trim();
   return picked?.closest(".pick").querySelector("strong").textContent ?? "";
 }
 

@@ -26,7 +26,7 @@ A web app served from the user's own computer. Runs use an API key from whicheve
 
 - Compare 1 to 8 skills with a no-skill baseline. Quick check: 5 tasks, 3 runs each, never a verdict. Full run: 20 tasks, 5 runs each, 95% intervals and a verdict.
 - Code review is the only task type in the first version.
-- Any model the user has an API key for, if its provider offers an address in Anthropic's API format. One model per run. DeepSeek is the first one tested.
+- Any model with an address in Anthropic's API format: from a provider, with the user's API key, or on the user's own computer. One model per run. DeepSeek is the first one tested.
 - Finished runs save themselves. Each run keeps its own spending limit.
 - "Self-saved" marks a user's own results. "Verified" marks results the maintainers re-ran.
 - No overall score, no winner badge and no ranking.

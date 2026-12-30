@@ -69,6 +69,7 @@ USES = {
         ["click", '.choice:has(>.pick :checked) [data-tick="*"]'],
         ["click", ".choice:has(>.pick :checked) .tick"],
     ],
+    "local": [["click", '[value="local"]'], ["click", "#local_name"], ["type", "qwen"]],
 }
 Seen = dict[str, list[dict[str, Any]]]
 GROUNDS = {"light": [0xF8, 0xF7, 0xF4], "dark": [0x03, 0x01, 0x01]}
@@ -271,6 +272,8 @@ def test_the_panel_says_what_is_chosen_so_far(seen: Seen) -> None:
     first_round, second_round, *_ = seen["rounds"]
     assert first_round["soFar"][:2] == ["No skill only", "Bugs that people reported"]
     assert second_round["soFar"][0] == "careful, against no skill"
+    unnamed, _, named = seen["local"]
+    assert (unnamed["soFar"][2], named["soFar"][2]) == ("Not chosen yet", "qwen")
 
 
 @pytest.mark.docker

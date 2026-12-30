@@ -134,6 +134,7 @@ def running(provider: Provider, **changes: object) -> Iterator[Proxy]:
         "listen": "127.0.0.1",
         "port": 0,
         "skill_marker": SKILL_MARKER,
+        "system_only_first": False,
         **changes,
     }
     pipe = subprocess.PIPE

@@ -18,6 +18,14 @@ OTHER = Model(
     key_header="bearer",
     prices=Prices(1.0, 2.0, 0.5, 4.0),
 )
+LOCAL = Model(
+    address="http://localhost:8080",
+    name="qwen",
+    key_variable="",
+    key_header="x-api-key",
+    prices=Prices(0, 0, 0, 0),
+    context=65_536,
+)
 TITLES = (("3674", "nicer-arrays"), ("abc387_f", "Count Arrays"), ("arc195_b", "Uniform Sum"))
 EXAMPLE = Path(__file__).parent.parent / "examples/deepseek.toml"
 
@@ -129,6 +137,76 @@ def test_another_model_needs_a_safe_address_a_name_and_prices(
     assert found["address"].startswith("The address must start with https://")
 
 
+def test_a_model_on_this_computer_needs_only_an_address_a_name_and_its_context(
+    typed: dict[str, list[str]], offer: Offer, tmp_path: Path
+) -> None:
+    local = {
+        "model": ["local"],
+        "local_address": ["http://localhost:8080/"],
+        "local_name": ["qwen"],
+        "context": ["65536"],
+    }
+
+    wanted = form.read({**typed, **local}, offer, tmp_path)
+
+    assert wanted.settings.model == replace(LOCAL, thinking="low")
+    assert not wanted.made_up
+    # A key that is still in its hidden field goes nowhere.
+    assert form.typed_key({**typed, **local, "key": ["sk-1"]}, offer) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "says"),
+    [
+        ("local_address", "https://api.example.com", "Another model"),
+        ("local_address", "localhost:8080", "http://localhost:11434"),
+        ("local_address", "http://localhost:8080/v1", "without /v1"),
+        ("local_name", "", "Type the name"),
+        ("context", "", "whole number"),
+        ("context", "32768", "at least 64,000"),
+    ],
+)
+def test_says_what_is_wrong_with_a_model_on_this_computer_at_its_own_field(
+    typed: dict[str, list[str]], offer: Offer, name: str, value: str, says: str
+) -> None:
+    local = {
+        "model": ["local"],
+        "local_address": ["http://localhost:8080"],
+        "local_name": ["qwen"],
+        "context": ["65536"],
+    }
+
+    found = errors({**typed, **local, name: [value]}, offer)
+
+    assert found.keys() == {name}
+    assert says in found[name]
+
+
+def test_another_model_may_be_reached_through_a_program_on_this_computer(
+    typed: dict[str, list[str]], offer: Offer, tmp_path: Path
+) -> None:
+    prices = {f"price_{name}": ["1"] for name in ("input", "output", "cache_read", "cache_write")}
+    other = {"model": ["other"], "address": ["http://localhost:4000"], "name": ["some-model"]}
+
+    model = form.read({**typed, **prices, **other}, offer, tmp_path).settings.model
+
+    assert model.address == "http://localhost:4000"
+    assert model.key_variable == form.OTHER_KEY
+    assert model.context is None
+
+
+def test_a_free_model_on_this_computer_is_sent_to_the_choice_that_asks_for_its_context(
+    typed: dict[str, list[str]], offer: Offer
+) -> None:
+    prices = {f"price_{name}": ["0"] for name in ("input", "output", "cache_read", "cache_write")}
+    other = {"model": ["other"], "address": ["http://localhost:4000"], "name": ["some-model"]}
+
+    found = errors({**typed, **prices, **other}, offer)
+
+    assert found.keys() == {"address"}
+    assert "A model on this computer" in found["address"]
+
+
 def test_another_model_never_gets_the_key_that_was_set_for_a_known_one(
     typed: dict[str, list[str]], offer: Offer, tmp_path: Path
 ) -> None:
@@ -151,10 +229,11 @@ def test_a_key_with_a_space_or_a_line_break_is_refused_without_showing_it(
 
 
 @pytest.mark.parametrize("thinking", [None, "low"])
-@pytest.mark.parametrize("model", [DEEPSEEK, OTHER])
+@pytest.mark.parametrize("model", [DEEPSEEK, OTHER, LOCAL])
 def test_the_form_of_a_saved_run_asks_for_exactly_the_same_again(
     typed: Values, offer: Offer, tmp_path: Path, model: Model, thinking: str | None
 ) -> None:
+    offer = form.make_offer(offer.skills, [LOCAL, DEEPSEEK, OTHER])
     start = form.read(typed, offer, tmp_path).settings
     saved = replace(start, model=replace(model, thinking=thinking), runs=3)  # type: ignore[arg-type]
 
@@ -162,6 +241,17 @@ def test_the_form_of_a_saved_run_asks_for_exactly_the_same_again(
 
     assert again.settings == saved
     assert not again.made_up
+
+
+def test_a_saved_model_on_this_computer_that_is_no_longer_offered_fills_in_its_own_fields(
+    typed: Values, offer: Offer, tmp_path: Path
+) -> None:
+    saved = replace(form.read(typed, offer, tmp_path).settings, model=LOCAL)
+
+    again = form.fill(saved, offer, made_up=False, only=None)
+
+    assert again["model"] == ["local"]
+    assert form.read(again, offer, tmp_path).settings == saved
 
 
 def test_the_form_of_a_saved_free_trial_and_of_a_task_with_problems_can_be_filled_in(

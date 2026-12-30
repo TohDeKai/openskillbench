@@ -98,3 +98,5 @@ The tests marked `docker` start real containers with the real Claude Code, and u
 ```bash
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
+
+GitHub runs these three and the tests without Docker on every pull request ([ci.yml](../../.github/workflows/ci.yml)). It does not run the tests marked `docker`, so run those yourself.

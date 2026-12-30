@@ -5,13 +5,19 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 Thinking = Literal["low", "medium", "high", "xhigh", "max"]
 KeyHeader = Literal["x-api-key", "bearer"]
 SetupId = Literal["none", "a", "b"]
 LimitName = Literal["total", "per_review"]
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "host.docker.internal")
 # As the answer file, it means that every change in the project is the answer.
 WHOLE_PROJECT = "."
+
+
+def is_on_this_computer(address: str) -> bool:
+    return urlsplit(address).hostname in LOCAL_HOSTS
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +26,9 @@ class Prices:
     cache_write: float
     cache_read: float
     output: float
+
+
+FREE = Prices(0, 0, 0, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,11 +55,23 @@ class Usage:
 class Model:
     address: str
     name: str
+    # Empty for a model that needs no key.
     key_variable: str
     key_header: KeyHeader
     prices: Prices
     # How much the model thinks. Without it, Claude Code decides.
     thinking: Thinking | None = None
+    # How many tokens fit in one conversation. Without it, Claude Code goes by the model's name.
+    context: int | None = None
+
+    @property
+    def is_local(self) -> bool:
+        """Whether a program on this computer runs it, or passes the calls on."""
+        return is_on_this_computer(self.address)
+
+    @property
+    def is_free(self) -> bool:
+        return self.prices == FREE
 
 
 @dataclass(frozen=True, slots=True)

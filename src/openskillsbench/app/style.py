@@ -93,7 +93,7 @@ border:1.5px solid var(--edge);border-radius:50%;cursor:pointer;transition:borde
 .choice:has(>.pick :checked)>.more{display:block}
 .more{margin:0 14px;padding:14px 0 16px;border-top:1px solid var(--line)}
 .for-key{max-width:560px;margin-top:20px;padding-left:14px}
-.models:has([value="stand-in"]:checked) .for-key{display:none}
+.models:has([data-no-key]:checked) .for-key{display:none}
 .more>*+*{margin-top:16px}
 .more .fold{border:0;background:none}
 .more .fold>summary{padding:4px 40px 4px 0;border-radius:6px}

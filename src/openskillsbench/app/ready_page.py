@@ -33,6 +33,10 @@ def _cost(plan: Preview) -> str:
         return """<h1 class="huge">This one is free</h1>
 <p class="lead">Nothing is spent: a stand-in answers, not a real model.
 All results and costs that it shows are made up.</p>"""
+    if plan.order.settings.model.is_free:
+        return """<h1 class="huge">This one is free</h1>
+<p class="lead">The model has no price, so only time is spent. A model on your own computer can
+take many minutes for each try.</p>"""
     low, high = plan.cost
     limit = money(plan.order.settings.limits.total_usd)
     return f"""<h1 class="huge">About {money(low)} to {money(high)}</h1>
@@ -85,10 +89,8 @@ def _facts(plan: Preview) -> Iterator[tuple[str, str]]:
         parts = f", {count(len(order.task.problems), wording_of(order.task).part)}"
     yield "Task", text(f"{order.task.title}{parts}")
     yield "Model", text(f"{name_of_model(model.name, order.stand_in)}{where}{thinking}")
-    yield (
-        "Limits for each try",
-        f"{money(limits.review_usd)} and {limits.review_minutes:g} minutes",
-    )
+    dollars = "" if model.is_free else f"{money(limits.review_usd)} and "
+    yield "Limits for each try", f"{dollars}{limits.review_minutes:g} minutes"
     if found:
         yield (
             "Goes on with",

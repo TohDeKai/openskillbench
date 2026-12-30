@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -16,9 +16,23 @@ from urllib.parse import urlsplit
 from openskillsbench.app.library import InstalledSkill, Measured
 from openskillsbench.designs import read_briefs
 from openskillsbench.fixes import read_cases
-from openskillsbench.model import Model, Prices, Settings, SetupId, UserError
+from openskillsbench.model import (
+    FREE,
+    Model,
+    Prices,
+    Settings,
+    SetupId,
+    UserError,
+)
 from openskillsbench.problems import read_titles
-from openskillsbench.settings import KEY_HEADERS, THINKING, check_address, parse_settings
+from openskillsbench.settings import (
+    KEY_HEADERS,
+    PRICES,
+    THINKING,
+    check_address,
+    check_context,
+    parse_settings,
+)
 from openskillsbench.tasks import Kind, kind_of, known_tasks, task_folder, title_of
 
 # What was typed or ticked, by the name of the field. A field can have several values.
@@ -32,16 +46,20 @@ DEEPSEEK = Model(
     key_header="x-api-key",
     prices=Prices(input=0.30, cache_write=0.30, cache_read=0.006, output=1.20),
 )
-STAND_IN, OTHER = "stand-in", "other"
+STAND_IN, OTHER, LOCAL = "stand-in", "other", "local"
 # A model that is typed in gets a variable of its own, so that it never gets another model's key.
 OTHER_KEY = "OPENSKILLSBENCH_API_KEY"
+NOT_HERE = (
+    "Type an address on this computer, such as http://localhost:11434. "
+    "For a provider, choose “Another model”."
+)
+FREE_HERE = "For a free model at this address, choose “A model on this computer”."
 KEY = re.compile(r"[!-~]+")
 # Some problems have a title from a web address, such as "longest-special-path".
 FROM_ADDRESS = re.compile(r"[a-z0-9]+(-[a-z0-9]+)+")
 # The tasks whose parts can be tried without a skill first, to find the ones that are too easy.
 CAN_BE_MEASURED = (Kind.FIXES, Kind.PROBLEMS)
 FIRST_TASK, FIRST_BRIEFS = "heroes", 3
-PRICES = ("input", "cache_write", "cache_read", "output")
 NUMBERS = ("total", "per_review", "minutes")
 
 
@@ -148,6 +166,7 @@ def first_values(offer: Offer) -> Values:
         "runs": ["1"],
         "model": [STAND_IN],
         "send_key_as": ["x-api-key"],
+        "context": ["65536"],
         "thinking": ["low"],
         "total": ["5"],
         "per_review": ["0.5"],
@@ -181,6 +200,7 @@ def fill(settings: Settings, offer: Offer, *, made_up: bool, only: SetupId | Non
     # Bugs and problems without names are only asked for to measure them.
     is_alone = only is not None or (kind in CAN_BE_MEASURED and not settings.problems)
     known = model_id(model) in {model_id(it) for it in offer.models}
+    typed = OTHER if model.key_variable else LOCAL
     return {
         **first_values(offer),
         "skill_a": [one],
@@ -189,7 +209,7 @@ def fill(settings: Settings, offer: Offer, *, made_up: bool, only: SetupId | Non
         "part": [f"{task}/{name}" for name in parts] + _first_parts(offer, other_than=task),
         "runs": [str(settings.runs)],
         "only": ([task] if is_alone else []) + _measured_first(offer, other_than=task),
-        "model": [STAND_IN if made_up else model_id(model) if known else OTHER],
+        "model": [STAND_IN if made_up else model_id(model) if known else typed],
         "thinking": [model.thinking or ""],
         "total": [f"{limits.total_usd:g}"],
         "per_review": [f"{limits.review_usd:g}"],
@@ -199,6 +219,12 @@ def fill(settings: Settings, offer: Offer, *, made_up: bool, only: SetupId | Non
 
 
 def _model_fields(model: Model) -> Values:
+    if not model.key_variable:
+        return {
+            "local_address": [model.address],
+            "local_name": [model.name],
+            "context": [str(model.context)],
+        }
     prices = {f"price_{name}": [f"{getattr(model.prices, name):g}"] for name in PRICES}
     return {
         "address": [model.address],
@@ -316,6 +342,8 @@ class _Reader:
             self.errors["thinking"] = "Choose how much the model thinks."
         if wanted == OTHER:
             return self._other_model(thinking)
+        if wanted == LOCAL:
+            return self._local_model(thinking)
         known = {STAND_IN: DEEPSEEK} | {model_id(model): model for model in self._offer.models}
         model = known.get(wanted)
         if model is None:
@@ -334,7 +362,29 @@ class _Reader:
         header = KEY_HEADERS.get(first(self._values, "send_key_as"), "x-api-key")
         prices = {it: self.number(f"price_{it}", above_zero=False) for it in PRICES}
         model = Model(address, name, OTHER_KEY, header, DEEPSEEK.prices)
+        if model.is_local and not any(prices.values()):
+            self.errors.setdefault("address", FREE_HERE)
         return _table(model, thinking, prices)
+
+    def _local_model(self, thinking: str) -> dict[str, Any]:
+        address, name = first(self._values, "local_address"), first(self._values, "local_name")
+        context = self.whole_number("context")
+        try:
+            if not address.startswith("http://"):
+                raise UserError(NOT_HERE)
+            # It lets plain http:// through only for this computer.
+            check_address(address)
+        except UserError as error:
+            self.errors["local_address"] = str(error).replace("model.address", "The address")
+        if not name:
+            self.errors["local_name"] = "Type the name that the program uses for this model."
+        try:
+            check_context(context)
+        except UserError as error:
+            said = str(error).replace("model.context", "This")
+            self.errors.setdefault("context", said)
+        model = Model(address, name, "", "x-api-key", FREE, context=context)
+        return _table(model, thinking, asdict(FREE))
 
     def check_key(self) -> None:
         key = first(self._values, "key")
@@ -352,5 +402,6 @@ def _table(model: Model, thinking: str, prices: Mapping[str, float]) -> dict[str
         "key": model.key_variable,
         "send_key_as": model.key_header,
         "thinking": thinking,
+        "context": model.context or "",
     }
     return {"model": about, "prices": dict(prices)}

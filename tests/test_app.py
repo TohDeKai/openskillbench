@@ -1,5 +1,6 @@
 import json
 import re
+import socket
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -185,6 +186,47 @@ def test_a_real_model_needs_a_key_and_says_what_it_may_cost_before_it_starts(
 
     assert {request.key for request in box.requests} == {KEY}
     assert {request.model.address for request in box.requests} == {DEEPSEEK.address}
+
+
+def test_a_model_on_this_computer_is_free_and_asks_for_no_key(
+    root: Path, home: Path, box: FakeSandbox
+) -> None:
+    box.cost = 0.0
+    with opened(root, home) as app, socket.create_server(("127.0.0.1", 0)) as server:
+        address = f"http://localhost:{server.getsockname()[1]}"
+        local = {
+            **REVIEW,
+            "model": "local",
+            "local_address": address,
+            "local_name": "qwen",
+            "context": "65536",
+        }
+        ready = app.post("check", **local)
+        assert "This one is free" in ready.words
+        assert "made up" not in ready.words
+        assert "$" not in ready.words
+
+        app.post("start", plan=ready.value("plan"))
+        now = app.wait_for("done")
+        assert "used of" not in now.words
+
+        # It is offered from now on, still without a key.
+        assert "qwen" in app.get().words
+        assert "Needs no key" in app.get().words
+        again = app.post("check", **{**REVIEW, "runs": "2", "model": f"qwen at {address}"})
+        assert "This one is free" in again.words
+
+    assert {request.model.context for request in box.requests} == {65_536}
+
+
+def test_a_local_model_that_does_not_run_is_told_at_once(
+    root: Path, home: Path, box: FakeSandbox
+) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        address = f"http://localhost:{server.getsockname()[1]}"
+    local = {"model": "local", "local_address": address, "local_name": "q", "context": "65536"}
+    with opened(root, home) as app:
+        assert f"Nothing answers at {address}" in app.post("check", **REVIEW, **local).words
 
 
 def test_the_key_is_kept_for_its_own_address_and_shown_or_saved_nowhere(

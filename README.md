@@ -1,6 +1,6 @@
 # openskillsbench
 
-Compare two AI agent skills on the same task, against using no skill. The task is reviewing code with planted bugs, fixing bugs that people reported, solving hard programming problems, or designing small web pages. You see how well each skill does and what each try costs. Everything runs on your own computer, with an API key from the provider you choose.
+Compare two AI agent skills on the same task, against using no skill. The task is reviewing code with planted bugs, fixing bugs that people reported, solving hard programming problems, or designing small web pages. You see how well each skill does and what each try costs. Everything runs on your own computer. The model can come from a provider, with your API key, or run on your computer too.
 
 You can use it in your browser or from the command line. Both do the same, and share the same saved runs.
 
@@ -20,7 +20,7 @@ The app opens in your browser. Choose two skills, keep "Free stand-in", and pres
 
 1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, the Claude app, Codex and other agents on this computer, each with the start of its description. If you add a skill while the app is open, reload the page. You can also paste a folder.
 2. **Task.** Choose one, and for a design task the briefs. [The tasks](#check-first-that-the-task-is-not-too-easy) are listed below.
-3. **Model.** DeepSeek is filled in. For another provider, choose "Another model" and copy its address and prices from its documents. It must offer Anthropic's Messages API.
+3. **Model.** DeepSeek is filled in. For another provider, choose "Another model" and copy its address and prices from its documents. It must offer Anthropic's Messages API. For a model of your own, choose "A model on this computer" and see [Use a model on your own computer](#use-a-model-on-your-own-computer).
 4. **Limits.** Nothing starts yet. The next page shows a guess of the cost, and you press "Start" there.
 
 While it runs, you can close the page, but not the terminal window. Closing that stops the comparison. "Stop" ends it, and "Go on" does the rest. If a limit is reached, the page asks for a higher one. "My runs" lists every comparison, opens its results, and starts the ranking of designs.
@@ -59,6 +59,33 @@ To compare your own skills:
 The command shows a guess of the cost and asks before it spends anything. Any provider works if it offers Anthropic's Messages API.
 
 Each skill is started by its name, as if you had typed `/skill-name` in Claude Code. So the result shows what the skill does once it is in use. It does not show whether Claude Code would choose the skill by itself.
+
+## Use a model on your own computer
+
+A model that runs on your computer costs nothing and needs no key. The program that runs it must offer Anthropic's Messages API. These three do:
+
+| Program | How to start the model | Address |
+| --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | `llama-server -m model.gguf -c 65536 -np 1 --alias my-model` | `http://localhost:8080` |
+| [Ollama](https://docs.ollama.com/integrations/claude-code) | `OLLAMA_CONTEXT_LENGTH=65536 ollama serve` | `http://localhost:11434` |
+| [LM Studio](https://lmstudio.ai/docs/integrations/claude-code) 0.4.1 or newer | Set the context length when you load the model, then start the server | `http://localhost:1234` |
+
+We have tried only llama.cpp, on a Mac. The other two rows come from their documents.
+
+1. Start the model with a context of at least 64,000 tokens. Ollama starts with 4,000 on a computer with less than 24 GB of video memory, so do not leave this out. With 48,000, Claude Code had to shorten the conversation after every step or two, and then gave up. With 65,536, it does so at about 30,000 tokens, which one review of `refunds` reached. More is better if your memory allows it.
+2. In the app, choose "A model on this computer". Type its address, its name and the same context. On the command line, copy `examples/local.toml` and change it:
+
+	```bash
+	uv run openskillsbench compare my-settings.toml --no-skill-only
+	```
+
+3. Give each try more time than a provider needs, with `minutes` or under "More settings". Qwen3.5-9B on a Mac with an M4 and 24 GB wrote 7 to 8 tokens per second. It finished one of four tries at the bug report `month-totals`, in 8 minutes, and the other three reached a limit of 20 minutes. It had not finished one review of `refunds` after 40 minutes.
+
+Start with `--no-skill-only`, or "Only without a skill" in the app. A small model may find so few bugs, or fail so often, that a skill cannot change the result.
+
+The results show $0 for every setup. Compare the time and the tokens in "The numbers" instead.
+
+**If the program passes the calls on to a paid provider,** as a gateway does, add `[prices]` and the two limits in dollars to your settings. Without them, nothing stops the spending. In the app, use "Another model" for this.
 
 ## Check first that the task is not too easy
 
