@@ -233,6 +233,10 @@ def _create_agent(
     if request.model.thinking:
         # Unlike the --effort flag, this also counts over what a skill asks for.
         environment["CLAUDE_CODE_EFFORT_LEVEL"] = request.model.thinking
+    if request.model.context:
+        # Claude Code takes a name it does not know for a model with room for a million tokens. It
+        # would not shorten the conversation before the model refuses it.
+        environment["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(request.model.context)
     docker(
         *("create", *options, "--log-driver", "none"),
         *(part for name, value in environment.items() for part in ("--env", f"{name}={value}")),
@@ -361,6 +365,7 @@ def _proxy_config(request: ReviewRequest) -> bytes:
         "listen": "proxy",
         "port": PROXY_PORT,
         "skill_marker": _skill_marker(request.skill) if request.skill else "",
+        "system_only_first": request.model.is_local,
     }
     return json.dumps(config).encode() + b"\n"
 

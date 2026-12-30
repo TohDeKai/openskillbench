@@ -108,6 +108,26 @@ def test_can_send_the_key_as_a_bearer_token(provider: Provider) -> None:
     assert "x-api-key" not in headers
 
 
+def test_a_system_message_in_the_conversation_is_refused_only_where_templates_cannot_take_it(
+    provider: Provider,
+) -> None:
+    late = {"role": "system", "content": "You are in /work."}
+    message = {**MESSAGE, "system": "Be brief.", "messages": [*MESSAGE["messages"], late]}
+
+    with running(provider) as proxy:
+        assert proxy.send(message)[0] == 200
+    with running(provider, system_only_first=True) as proxy:
+        status, _, body = proxy.send(message)
+        assert proxy.send({**MESSAGE, "system": "Be brief."})[0] == 200
+        calls = [event for event in proxy.stop() if event["event"] == "call"]
+
+    # Claude Code knows this answer, and then sends the same text in the user's messages.
+    assert status == 400
+    assert 'messages.1: Unexpected role "system"' in json.loads(body)["error"]["message"]
+    assert len(provider.seen) == 2
+    assert len(calls) == 1
+
+
 def test_a_reply_that_is_not_streamed_is_counted_too(provider: Provider, proxy: Proxy) -> None:
     usage = {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 1000}
     provider.reply = Reply(body=json.dumps({"usage": usage}).encode(), headers=JSON)

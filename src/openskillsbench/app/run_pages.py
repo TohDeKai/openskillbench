@@ -45,16 +45,18 @@ NOTES = {
 
 def state_of(current: Comparison) -> dict[str, str]:
     """The parts of the page that change while it runs, by the id of their place."""
-    limit = money(current.plan.order.settings.limits.total_usd)
+    order = current.plan.order
+    limit = money(order.settings.limits.total_usd)
     spent = money(current.spent_usd)
-    is_made_up = current.plan.order.stand_in
+    is_made_up = order.stand_in
+    used = "Nothing to pay" if order.settings.model.is_free else f"{spent} used of {limit}"
     trying = ""
     if current.phase is Phase.RUNNING and current.done < current.size:
         took = duration(time.monotonic() - current.try_started)
         trying = f"Number {current.done + 1} has run for {took}"
     return {
         "done": f"{current.done} of {current.size} done",
-        "spent": f"{spent} of made-up cost" if is_made_up else f"{spent} used of {limit}",
+        "spent": f"{spent} of made-up cost" if is_made_up else used,
         "trying": trying,
         "bar": f'<progress max="{current.size}" value="{current.done}" '
         'aria-labelledby="done"></progress>',

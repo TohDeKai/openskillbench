@@ -15,7 +15,7 @@ After that, each phase removes one limit:
 3. **Make it general.** Twenty tasks instead of one, so a result says something about the skill and not only about one task.
 4. **Share it.** Published results that other people can repeat.
 
-The app stays model agnostic throughout: any provider with an address in Anthropic’s API format, using your own key.
+The app stays model agnostic throughout: any provider with an address in Anthropic’s API format, using your own key, or a model on your own computer.
 
 ## Where things stand
 

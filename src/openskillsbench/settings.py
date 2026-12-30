@@ -9,6 +9,8 @@ from typing import Any, get_args
 from urllib.parse import urlsplit
 
 from openskillsbench.model import (
+    FREE,
+    LOCAL_HOSTS,
     KeyHeader,
     Limits,
     Model,
@@ -16,12 +18,17 @@ from openskillsbench.model import (
     Settings,
     Thinking,
     UserError,
+    is_on_this_computer,
 )
 
 VARIABLE_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "host.docker.internal")
 KEY_HEADERS: Mapping[str, KeyHeader] = {"x-api-key": "x-api-key", "bearer": "bearer"}
 THINKING: tuple[Thinking, ...] = get_args(Thinking)
+PRICES = ("input", "cache_write", "cache_read", "output")
+# With 48,000, Claude Code had to shorten the conversation after every step or two, and gave up.
+LEAST_CONTEXT = 64_000
+# In dollars, for a model that costs nothing. It is never reached.
+NO_LIMIT = 1.0
 
 
 def load_settings(path: Path) -> Settings:
@@ -43,13 +50,11 @@ def parse_settings(raw: dict[str, Any], folder: Path) -> Settings:
     """Check settings from a file or a form. The folder is where the skills are looked for."""
     known = ("skills", "runs", "task", "problems", "briefs", "model", "prices", "limits")
     top = _Table(raw, "", known)
+    model = _model(top)
     return Settings(
         skills=_skills(top.take("skills"), folder),
-        model=_model(
-            top.table("model", ("address", "name", "key", "send_key_as", "thinking")),
-            _prices(top.table("prices", ("input", "cache_write", "cache_read", "output"))),
-        ),
-        limits=_limits(top.table("limits", ("total", "per_review", "minutes"))),
+        model=model,
+        limits=_limits(top.table("limits", ("total", "per_review", "minutes")), model),
         runs=_runs(top.take("runs")),
         task=top.text("task"),
         problems=_chosen(top),
@@ -71,8 +76,10 @@ class _Table:
             raise UserError(f"{self._prefix}{key} is missing.")
         return value
 
-    def table(self, key: str, known: tuple[str, ...]) -> _Table:
-        value = self.take(key)
+    def table(
+        self, key: str, known: tuple[str, ...], default: dict[str, Any] | None = None
+    ) -> _Table:
+        value = self.take(key, default)
         if not isinstance(value, dict):
             raise UserError(f"{key} must be a [{key}] table.")
         return _Table(value, key, known)
@@ -83,8 +90,8 @@ class _Table:
             raise UserError(f"{self._prefix}{key} must be text in quotes.")
         return value
 
-    def number(self, key: str, *, above_zero: bool) -> float:
-        value = self.take(key)
+    def number(self, key: str, *, above_zero: bool, default: float | None = None) -> float:
+        value = self.take(key, default)
         is_number = isinstance(value, int | float) and not isinstance(value, bool)
         if not is_number or not math.isfinite(value) or value < 0 or (above_zero and value == 0):
             least = "above zero" if above_zero else "of zero or more"
@@ -125,26 +132,59 @@ def _names(top: _Table, part: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _limits(table: _Table) -> Limits:
+def _limits(table: _Table, model: Model) -> Limits:
+    default = NO_LIMIT if model.is_free else None
     return Limits(
-        total_usd=table.number("total", above_zero=True),
-        review_usd=table.number("per_review", above_zero=True),
+        total_usd=table.number("total", above_zero=True, default=default),
+        review_usd=table.number("per_review", above_zero=True, default=default),
         review_minutes=table.number("minutes", above_zero=True),
     )
 
 
-def _model(table: _Table, prices: Prices) -> Model:
+def _model(top: _Table) -> Model:
+    """A model on this computer needs no key and no prices, but then its context must be set.
+
+    With prices, the address is taken for a program that passes the calls on to a provider.
+    """
+    known = ("address", "name", "key", "send_key_as", "thinking", "context")
+    table = top.table("model", known)
+    address = check_address(table.text("address"))
+    is_local = is_on_this_computer(address)
+    has_no_key = is_local and not table.take("key", "")
+    free = dict.fromkeys(PRICES, 0) if is_local else None
+    prices = _prices(top.table("prices", PRICES, free))
     key_header = KEY_HEADERS.get(table.text("send_key_as", "x-api-key"))
     if key_header is None:
         raise UserError(f"model.send_key_as must be one of: {', '.join(KEY_HEADERS)}.")
     return Model(
-        address=check_address(table.text("address")),
+        address=address,
         name=table.text("name"),
-        key_variable=_key_variable(table.text("key")),
+        key_variable="" if has_no_key else _key_variable(table.text("key")),
         key_header=key_header,
         prices=prices,
         thinking=_thinking(table.take("thinking", "")),
+        context=_context(table.take("context", ""), runs_here=is_local and prices == FREE),
     )
+
+
+def _context(value: Any, *, runs_here: bool) -> int | None:
+    if value == "" and runs_here:
+        raise UserError(
+            "model.context is missing. Set it to the number of tokens that the model was started "
+            "with on this computer, such as 65536."
+        )
+    return None if value == "" else check_context(value)
+
+
+def check_context(value: Any) -> int:
+    if type(value) is not int:
+        raise UserError("model.context must be a whole number of tokens, such as 65536.")
+    if value < LEAST_CONTEXT:
+        raise UserError(
+            f"model.context must be at least {LEAST_CONTEXT:,} tokens. In less, Claude Code has "
+            "no room to work. Start the model with more, and type that number."
+        )
+    return value
 
 
 def _thinking(value: Any) -> Thinking | None:
@@ -189,4 +229,6 @@ def check_address(address: str) -> str:
         )
     if parts.username is not None or parts.query or parts.fragment:
         raise UserError("model.address must not hold a user name, a password, a ? or a #.")
+    if host in LOCAL_HOSTS and parts.path.rstrip("/").endswith("/v1"):
+        raise UserError("model.address must be given without /v1 at the end. That is added to it.")
     return address.rstrip("/")

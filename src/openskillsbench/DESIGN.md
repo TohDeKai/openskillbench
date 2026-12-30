@@ -19,6 +19,19 @@ Before each call, the proxy works out the most that the call could cost. It lets
 
 If a review reaches its limit partway, its score counts and the results page says that a limit stopped it. The same goes for a model whose answers keep being cut off for length. It has used up its try, and a second one would cost as much and most likely end the same way. If the limit is too low for even one call, the run stops instead. Otherwise every review would score zero, and the page would call the skills equal.
 
+## A model on this computer
+
+A model on this computer goes through the same proxy and the same sandbox. Four things differ, and all of them follow from its address.
+
+- **It needs no key and no prices.** The proxy sends a placeholder where the key would be. The placeholder is a long made-up word, because a file that holds the key is never saved. With a usual one such as `ollama`, a transcript that names the program would stop the run.
+- **The proxy refuses system messages inside the conversation.** Claude Code sends some of its notes that way. The templates of many models take a system message only at the start, and llama.cpp then fails with a 500. Claude Code sends the same request again after a 500, for minutes. After a 400 that says `Unexpected role "system"`, it moves the text into the user's messages and keeps it there. Its [documents](https://code.claude.com/docs/en/llm-gateway-protocol) describe this. So the proxy gives that answer, and does not rewrite any message itself. It has to use the full sentence of Anthropic's API. After a shorter one, Claude Code tried three other changes first. It stopped searching for tools and sent all of them with every call, which made the first call 80 KB instead of 52.
+- **The context must be set.** Claude Code does not know the model's name and takes it for one with room for a million tokens. It would not shorten the conversation in time. An address with prices needs no context, because a program there passes the calls on to a provider.
+- **The address is tried before anything starts.** Without this check, a model that is not running would show only after minutes of new tries.
+
+The least context is 64,000 tokens. We tried Claude Code 2.1.352 with a made-up model that reads 4,000 tokens in each step. With 20,000 it did not start. With 32,000 to 48,000 it shortened the conversation after every step or two and gave up. With 56,000 it worked, but had to do so every three steps. With 65,536 it worked, and shortened the conversation at about 30,000.
+
+The context counts as part of the comparison, like the level of thinking. If you change it, a new comparison starts.
+
 ## The run folder is the only state
 
 There is no database and no progress file. A review is finished when its `review.json` exists, and that file is written last and in one step. After a crash, the next run reads the folder and does what is missing. Scores are always worked out again from the saved findings, so a better scoring rule costs nothing to apply.
@@ -176,6 +189,8 @@ A real bug that nobody planted would count against the review that found it. So 
 - **The design task has been tried only in part.** Six pages were made on DeepSeek Flash. The limit of $0.25 stopped all six at $0.13 to $0.15, because the proxy sets aside the price of the longest possible answer before each call. The files are whole, but the agents had not said that they were done.
 - **Low thinking has not been compared with high thinking.** Nine heroes were made with low thinking on DeepSeek Flash, for $1.01. One of them reached the time limit of 15 minutes. We do not know what they would have cost, or how they would have looked, with more thinking.
 - **The app has been tried only with the stand-in model.** It uses the same steps as the command line, which has done real runs. A real provider and a real key have not been used through the app yet.
+- **Only llama.cpp has been tried for a model on this computer.** Ollama and LM Studio offer the same API, by their documents.
+- **On Linux, a model on this computer has not been tried.** The sandbox reaches it over Docker's own network there, so a program that listens only on `127.0.0.1` may not be found.
 - **One person's choices are not a general result.** They also depend on these briefs. Three pages from one brief are three rounds, but they are not fully independent.
 - **Some design skills lose a part of themselves here.** `impeccable` normally downloads a helper program. The sandbox has no internet, so the skill has to use its own instructions for working without it.
 - **A skill that works by asking is undersold.** It gets no real answers here, so its result shows how it works alone. The reply has been tried only with the stand-in model.

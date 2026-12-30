@@ -22,7 +22,7 @@ from openskillsbench.app.library import (
     past_runs,
 )
 from openskillsbench.app.ranking import Ranking
-from openskillsbench.compare import Preview, check_ready, make_order, preview
+from openskillsbench.compare import Preview, check_answers, check_ready, make_order, preview
 from openskillsbench.model import Limits, Model, Skill, UserError
 from openskillsbench.page import has_new_look
 from openskillsbench.report import write_results
@@ -72,6 +72,8 @@ class Session:
 
     def key_source(self, model: Model) -> str:
         """Where the key of this model comes from, in words for the page."""
+        if not model.key_variable:
+            return "Needs no key"
         if model.address in self._keys:
             return "Your key is kept until you close the app"
         if os.environ.get(model.key_variable, "").strip():
@@ -101,7 +103,9 @@ class Session:
         self.ready = Ready(secrets.token_urlsafe(9), self._plan(wanted), found_key)
         return self.ready
 
-    def _key(self, model: Model) -> str:
+    def _key(self, model: Model) -> str | None:
+        if not model.key_variable:
+            return None
         key = self._keys.get(model.address) or os.environ.get(model.key_variable, "").strip()
         if not key:
             host = form.host_of(model)
@@ -121,6 +125,8 @@ class Session:
             raise FormError({fields.get(kind_of(settings.task), "task"): said}) from None
         try:
             sandbox.check_docker()
+            if not wanted.made_up:
+                check_answers(settings.model)
             order = make_order(settings, setups, task, made_up=wanted.made_up)
             return preview(order, runs.find_unfinished(self.root, order), only)
         except UserError as error:

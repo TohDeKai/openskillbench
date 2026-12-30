@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -9,6 +10,7 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from urllib.parse import urlsplit
 
 from openskillsbench import runs, sandbox
 from openskillsbench.designs import is_hero
@@ -38,6 +40,10 @@ from openskillsbench.tasks import hand_out
 from openskillsbench.verdicts import judge_saved
 
 RUNS_FOLDER = Path("runs")
+ANSWER_SECONDS = 5
+# Sent in place of a key to a model that needs none. A file that holds the key is never saved, so
+# this must be nothing that an agent could write.
+NO_KEY = "openskillsbench-sends-no-key"
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +186,22 @@ def _check_parts(task: TestedTask, times: int, not_ready: str) -> None:
         )
 
 
+def check_answers(model: Model) -> None:
+    """A model on this computer may not be started yet. Claude Code would try again for minutes."""
+    if not model.is_local:
+        return
+    parts = urlsplit(model.address)
+    host = "localhost" if parts.hostname == "host.docker.internal" else parts.hostname
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        socket.create_connection((host, port), ANSWER_SECONDS).close()
+    except OSError:
+        raise UserError(
+            f"Nothing answers at {model.address}. Start the program that runs {model.name} first, "
+            "and check the address."
+        ) from None
+
+
 @contextmanager
 def connect(order: runs.Order, task: AnyTask, key: str | None) -> Iterator[tuple[Model, str]]:
     """The model to ask and its key. The free stand-in brings a key of its own."""
@@ -188,9 +210,9 @@ def connect(order: runs.Order, task: AnyTask, key: str | None) -> Iterator[tuple
         with stand_in(task, model.prices) as (made_up, made_up_key):
             yield replace(made_up, thinking=model.thinking), made_up_key
         return
-    if not key:
+    if model.key_variable and not key:
         raise UserError(f"There is no API key for {model.name}.")
-    yield model, key
+    yield model, key or NO_KEY
 
 
 @contextmanager

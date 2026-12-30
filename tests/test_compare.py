@@ -1,3 +1,4 @@
+import socket
 import threading
 from dataclasses import replace
 from pathlib import Path
@@ -7,7 +8,7 @@ from design_files import finish, small_set
 from test_runs import KEY, Reviewer, make_order, make_work, start
 
 from openskillsbench import compare, runs, sandbox
-from openskillsbench.model import Stopped
+from openskillsbench.model import Prices, Stopped, UserError
 from openskillsbench.tasks import load_task
 
 
@@ -24,6 +25,39 @@ def test_a_free_trial_is_saved_as_the_stand_in_and_not_as_the_model_it_stands_fo
     assert order.settings.model.name == "stand-in"
     assert order.settings.model.thinking == "low"
     assert order.stand_in
+
+
+def test_a_model_without_a_key_is_asked_with_a_placeholder_that_no_file_can_hold_by_chance(
+    tmp_path: Path,
+) -> None:
+    order = make_order(tmp_path)
+    model = replace(
+        order.settings.model,
+        address="http://localhost:8080",
+        key_variable="",
+        prices=Prices(0, 0, 0, 0),
+    )
+    keyless = replace(order, settings=replace(order.settings, model=model))
+
+    with compare.connect(keyless, order.task, None) as (asked, key):
+        assert asked == model
+        assert key == compare.NO_KEY
+    with pytest.raises(UserError, match="no API key"), compare.connect(order, order.task, None):
+        pass
+
+
+def test_a_local_model_that_does_not_run_is_told_before_anything_starts(tmp_path: Path) -> None:
+    model = make_order(tmp_path).settings.model
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        local = replace(model, address=f"http://localhost:{port}")
+        compare.check_answers(local)
+        compare.check_answers(replace(local, address=f"http://host.docker.internal:{port}"))
+
+    with pytest.raises(UserError, match=f"Nothing answers at http://localhost:{port}"):
+        compare.check_answers(local)
+    # Whether a provider answers is only known once it is asked.
+    compare.check_answers(replace(model, address="https://nowhere.invalid"))
 
 
 def test_a_preview_counts_what_is_left_and_guesses_only_the_cost_of_that(tmp_path: Path) -> None:

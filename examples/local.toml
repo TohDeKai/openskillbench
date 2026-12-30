@@ -1,0 +1,23 @@
+# Compares the two example skills on a model that runs on this computer. Copy this file and change
+# what you need. The README says how to start the model first.
+
+# Two different skill folders, relative to this file.
+skills = ["skills/careful-review", "skills/quick-review"]
+# How many times each skill, and no skill, reviews the task.
+runs = 5
+task = "refunds"
+
+[model]
+# Where the model answers. Ollama uses port 11434, LM Studio 1234 and llama.cpp 8080.
+address = "http://localhost:8080"
+# The name that the program uses for the model.
+name = "qwen3.5-9b"
+# How many tokens fit in one conversation: the same number that the model was started with.
+context = 65536
+# A model on this computer needs no key and no prices. If your program wants a key, add
+# `key = "NAME_OF_A_VARIABLE"`. If it passes the calls on to a paid provider, add [prices] as in
+# deepseek.toml, or the spending limit cannot work.
+
+[limits]
+# The longest one review may take. A model on this computer is slower than a provider.
+minutes = 60
