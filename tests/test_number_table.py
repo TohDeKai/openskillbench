@@ -14,6 +14,8 @@ from openskillsbench.results import Review
 from openskillsbench.summary import BugResult, by_setup
 
 BADGE = re.compile(r'<span class="badge (better|worse)">([^<]+)</span>')
+BAR = re.compile(r'<span class="length" aria-hidden="true">(.*?)</span>')
+PART = re.compile(r'<i(?: class="([^"]+)")? style="width:([\d.]+)%"></i>')
 COST: Row[BugResult] = number_table.cost("Cost", lambda r: r.cost_usd)
 FOUND: Row[BugResult] = Row(
     "Bugs", lambda r: r.bugs_per_review, lambda r: r.bugs_per_review, is_more_better=True
@@ -24,6 +26,39 @@ ALARMS: Row[BugResult] = Row("Alarms", lambda r: r.false_alarms, lambda r: r.fal
 def badges(row: Row[BugResult], *reviews: Review[Score]) -> list[tuple[str, str]]:
     none, *skills = by_setup(SETUPS, reviews)
     return BADGE.findall(numbers((*skills, none), "All reviews", (row,)))
+
+
+def bars(row: Row[BugResult], *reviews: Review[Score]) -> list[list[tuple[str, str]]]:
+    """The parts of each bar, with their widths, for the two skills and then no skill."""
+    none, *skills = by_setup(SETUPS, reviews)
+    return [PART.findall(it) for it in BAR.findall(numbers((*skills, none), "All reviews", (row,)))]
+
+
+def test_the_coloured_end_of_a_bar_is_the_distance_from_no_skill() -> None:
+    found = bars(
+        COST, review("none", 1, cost=0.10), review("a", 1, cost=0.05), review("b", 1, cost=0.20)
+    )
+
+    assert found == [
+        [("", "25.0"), ("better under", "25.0")],
+        [("", "50.0"), ("worse over", "50.0")],
+        [("", "50.0")],
+    ]
+
+
+def test_without_a_fair_comparison_the_bars_are_plain() -> None:
+    second = review("a", 1, cost=0.05)
+    second = replace(second, planned=replace(second.planned, run=2))
+
+    assert bars(COST, review("none", 1, cost=0.10), second) == [[("", "50.0")], [("", "100.0")]]
+
+
+def test_a_row_of_zeros_or_without_a_number_has_no_bars() -> None:
+    loaded: Row[BugResult] = Row("Loaded", lambda r: r.loaded)
+    reviews = (review("none", 1, 0), review("a", 1, 0), review("b", 1, 0))
+
+    assert bars(ALARMS, *reviews) == []
+    assert bars(loaded, *reviews) == []
 
 
 def test_a_skill_is_measured_against_no_skill_in_percent() -> None:

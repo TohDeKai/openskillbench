@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from html import escape
 
-from openskillsbench.app.layout import Frame, band, day, document, host, name_of_model, text
+from openskillsbench.app.lanes import lanes_html, lanes_of
+from openskillsbench.app.layout import Frame, day, document, host, name_of_model, text
 from openskillsbench.compare import Preview
 from openskillsbench.designs.summary import fewest_rounds
 from openskillsbench.model import BriefSet, CaseSet, TestedTask
@@ -17,25 +18,28 @@ from openskillsbench.runs import spent
 
 def ready_page(frame: Frame, plan: Preview, plan_id: str, *, is_busy: bool) -> str:
     steps = "".join(f"<li><p>{step}</p></li>" for step in _steps(plan))
-    facts = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in _facts(plan))
-    body = f"""{band(_cost(plan) + _actions(frame, plan_id, is_busy))}
-<div class="in after two"><section aria-labelledby="steps"><h2 id="steps">What will happen</h2>
-<ol class="next">{steps}</ol></section>
-<section aria-labelledby="facts"><h2 id="facts">What you chose</h2>
-<dl class="facts">{facts}</dl></section></div>"""
+    facts = "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in _facts(plan))
+    body = f"""<div class="in split"><div>{_cost(plan)}</div>
+<section class="side step" aria-labelledby="facts"><h2 id="facts">What you chose</h2>
+<dl class="facts">{facts}</dl>{_actions(frame, plan_id, is_busy)}</section>
+<div>{lanes_html(lanes_of(plan, plan.found))}
+<section class="more-about" aria-labelledby="steps"><h2 id="steps">What will happen</h2>
+<ol class="next">{steps}</ol></section></div></div>"""
     return document(frame, "Ready to start", body)
 
 
 def _cost(plan: Preview) -> str:
     if plan.order.stand_in:
-        return """<h1>This one is free</h1><p class="lead">Nothing is spent: a stand-in answers,
-not a real model. All results and costs that it shows are made up.</p>"""
+        return """<h1 class="huge">This one is free</h1>
+<p class="lead">Nothing is spent: a stand-in answers, not a real model.
+All results and costs that it shows are made up.</p>"""
     if plan.order.settings.model.is_free:
-        return """<h1>This one is free</h1><p class="lead">The model has no price, so only time is
-spent. A model on your own computer can take many minutes for each try.</p>"""
+        return """<h1 class="huge">This one is free</h1>
+<p class="lead">The model has no price, so only time is spent. A model on your own computer can
+take many minutes for each try.</p>"""
     low, high = plan.cost
     limit = money(plan.order.settings.limits.total_usd)
-    return f"""<h1>About {money(low)} to {money(high)}</h1>
+    return f"""<h1 class="huge">About {money(low)} to {money(high)}</h1>
 <p class="lead">This is a guess for what is left to do, because prices and habits of models differ.
 What you can count on: it stops at {limit} in total.</p>"""
 

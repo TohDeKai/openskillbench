@@ -138,6 +138,7 @@ class Dropdown {
     this.popup.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     this.highlight(-1);
+    this.input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
   // What was typed counts if it is empty, a folder, or the full name of one skill.

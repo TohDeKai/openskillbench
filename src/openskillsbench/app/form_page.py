@@ -18,7 +18,7 @@ from openskillsbench.app.form import (
     first,
     model_id,
 )
-from openskillsbench.app.layout import Frame, alert, band, document, host, text
+from openskillsbench.app.layout import Frame, alert, document, host, text
 from openskillsbench.app.library import Measured
 from openskillsbench.fixes.page import BUGS
 from openskillsbench.model import Model
@@ -28,7 +28,8 @@ from openskillsbench.tasks import Kind
 
 HERE = Path(__file__).parent
 ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>'
-SCRIPT = "".join((HERE / name).read_text() for name in ("skill_picker.js", "setup_form.js"))
+SCRIPTS = ("skill_picker.js", "setup_form.js", "summary.js")
+SCRIPT = "".join((HERE / name).read_text() for name in SCRIPTS)
 # In the order they are shown.
 KINDS = {
     Kind.DESIGNS: ("Design", "You rank the pages, with their makers hidden."),
@@ -148,15 +149,12 @@ def form_page(
     if errors:
         said = errors.get("form", "Something in the form needs another look. It is marked below.")
         problem = alert("This cannot start yet", said)
-    top = f"""<h1>Which skill is worth installing?</h1>
+    body = f"""{problem}<form class="in split" method="post" action="{frame.home}check" novalidate>
+<div><h1>Which skill is worth installing?</h1>
 <p class="lead">Both do the same task, and so does the model without a skill. You see who did
-better, and what it cost.</p>{_skills(fields, offer)}"""
-    body = f"""{problem}<form method="post" action="{frame.home}check" novalidate>{band(top)}
-<div class="in after">{_tasks(fields, offer)}{_models(fields, offer, key_source)}
-{_extra(fields)}</div>
-<div class="band stop"><div class="in">{fields.number("total", "Spend at most, in $")}
-<p class="quiet">Nothing starts yet. You see the cost first.</p>
-<button class="go">See the cost</button></div></div></form>
+better, and what it cost.</p>{_skills(fields, offer)}
+{_tasks(fields, offer)}{_models(fields, offer, key_source)}</div>
+{_next_step(fields)}</form>
 <script nonce="{frame.nonce}">{SCRIPT}</script>"""
     return document(frame, "New comparison", body)
 
@@ -172,22 +170,38 @@ def _skills(fields: _Fields, offer: Offer) -> str:
     return f"""<div class="lanes"><div class="lane">
 {fields.skill("skill_a", "First skill", help_text)}</div>
 <div class="lane">{fields.skill("skill_b", "Second skill")}</div>
-<div class="lane"><p class="name">No skill</p><p>The same model on its own. It is always there, to
-show if a skill helps at all.</p></div></div><datalist id="installed">{options}</datalist>"""
+<div class="lane none"><p class="name">No skill</p><p>The same model on its own. It is always
+there, to show if a skill helps at all.</p></div></div>
+<datalist id="installed">{options}</datalist>"""
+
+
+def _next_step(fields: _Fields) -> str:
+    """Stays in view beside the choices. A script fills in what is chosen so far."""
+    chosen = "".join(
+        f'<div><dt>{name}</dt><dd data-chosen="{what}"></dd></div>'
+        for name, what in (("Skills", "skills"), ("Task", "task"), ("Model", "model"))
+    )
+    return f"""<section class="side step" aria-labelledby="next">
+<div class="so-far"><h2 id="next">Your comparison</h2>
+<dl class="facts" hidden>{chosen}</dl>{_extra(fields)}</div>
+<div class="last">{fields.number("total", "Spend at most, in $")}
+<button class="go">See the cost</button>
+<p class="help">Nothing starts yet. You see the cost first.</p></div></section>"""
 
 
 def _tasks(fields: _Fields, offer: Offer) -> str:
-    columns = ""
+    groups = ""
     for kind, (heading, about) in KINDS.items():
         choices = "".join(
             fields.choice("task", task.id, text(task.title), _about_task(fields, task))
             for task in offer.tasks
             if task.kind is kind
         )
-        columns += f"""<div class="kind" role="group" aria-labelledby="{kind}">
-<h3 id="{kind}">{heading}</h3><p>{about}</p>{choices}</div>"""
-    return f"""<fieldset class="ask"><legend>What should they do?</legend>{fields.error("task")}
-<div class="kinds">{columns}</div></fieldset>"""
+        groups += f"""<div class="kind" role="group" aria-labelledby="{kind}">
+<div><h3 id="{kind}">{heading}</h3><p>{about}</p></div><div>{choices}</div></div>"""
+    return f"""<fieldset class="ask"><legend><h2>What should they do?</h2></legend>
+{fields.error("task")}
+<div class="kinds">{groups}</div></fieldset>"""
 
 
 def _about_task(fields: _Fields, task: OfferedTask) -> str:
@@ -257,7 +271,7 @@ def _models(fields: _Fields, offer: Offer, key_source: Callable[[Model], str]) -
         "Leave it empty if the model already has one. It goes only to the address of the model, is "
         "never saved, and is gone when you close the app.",
     )
-    return f"""<fieldset class="ask"><legend>Which model does the work?</legend>
+    return f"""<fieldset class="ask"><legend><h2>Which model does the work?</h2></legend>
 {fields.error("model")}<div class="models">
 {fields.choice("model", STAND_IN, free, needs_key=False)}{known}
 {fields.choice("model", LOCAL, local, _local_model(fields), needs_key=False)}

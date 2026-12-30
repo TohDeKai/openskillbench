@@ -1,12 +1,9 @@
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: fonts-league-spartan
-Source: https://github.com/theleagueof/league-spartan
+Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito)
 
-Files: *
-Copyright: 2011-2020 Micah Rich <micah@micahrich.com>
-           2011-2018 Caroline Hadilaksono <caroline@hadilaksono.com>
-           2011-2020 Tyler Finck <hi@tylerfinck.com>
-License: OFL-1.1
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+ This license is copied below, and is also available with a FAQ at:
+ http://scripts.sil.org/OFL
+ .
  -----------------------------------------------------------
  SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
  -----------------------------------------------------------
@@ -94,8 +91,6 @@ License: OFL-1.1
  FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
  OTHER DEALINGS IN THE FONT SOFTWARE.
 
-Files: debian/*
-Copyright: 2017-2020 Gürkan Myczko <gurkan@phys.ethz.ch>
 License: GPL-2+
  This package is free software; you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by
@@ -108,7 +103,7 @@ License: GPL-2+
  GNU General Public License for more details.
  .
  You should have received a copy of the GNU General Public License
- along with this program. If not, see <https://www.gnu.org/licenses/>
+ along with this program. If not, see <http://www.gnu.org/licenses/>
  .
  On Debian systems, the complete text of the GNU General
  Public License version 2 can be found in "/usr/share/common-licenses/GPL-2".

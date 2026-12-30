@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img">
+  <title>openskillsbench</title>
+  <rect width="256" height="256" rx="48" fill="#030101"/>
+  <path fill="#FDF0D5" d="M80 20.86A96 96 0 0 0 80 187.14ZM104 35.05A96 96 0 0 1 152 35.05V86.43A48 48 0 0 0 104 86.43ZM104 220.95A96 96 0 0 0 152 220.95V169.57A48 48 0 0 1 104 169.57ZM176 68.86A96 96 0 0 1 176 235.14Z"/>
+</svg>

@@ -232,7 +232,9 @@ Each comparison has its own folder in `runs/`, with `results.html`, `results.jso
 - **A gap between fixed bugs, solved problems or your choices counts** if chance alone would give one as big less than 1 time in 60.
 - **One task and one model** cannot show that a skill is better in general.
 
-In "The numbers" on the results page, a badge beside each number compares the skill with no skill, such as "9% cheaper". Green is better and red is worse. With few repeats, a small difference can be luck.
+In "The numbers" on the results page, a badge beside each number compares the skill with no skill, such as "9% cheaper". Green is better and red is worse. The coloured end of the bar below it shows the same difference. With few repeats, a small difference can be luck.
+
+Every page comes in light and dark. It follows your computer until you use the switch at the top. The app remembers your choice; a results page does not.
 
 To score a saved comparison again for free, run `uv run openskillsbench report runs/<folder>`. This works only while the task and its instructions are the same. After a change to those, the old results page stays as it was.
 
@@ -245,6 +247,7 @@ To score a saved comparison again for free, run `uv run openskillsbench report r
 | [docs/prd-v0.2.md](docs/prd-v0.2.md) | Product requirements, draft v0.2 (working title: SkillBench) |
 | [PRODUCT.md](PRODUCT.md) | Who the app is for and what must stay true |
 | [DESIGN.md](DESIGN.md) | Colours, type and rules for how the app looks |
+| [brand/](brand/README.md) | The logo, its colours and letters, and how to use them |
 | [docs/design-review.md](docs/design-review.md) | Design review of the mockup, with what has been fixed |
 | [docs/pilot-plan.md](docs/pilot-plan.md) | Earlier 18-review pilot, replaced by the roadmap. Never run |
 | [mockup/project/](mockup/project/) | Source of the clickable mockup |

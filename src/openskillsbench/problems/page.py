@@ -11,6 +11,7 @@ from openskillsbench.model import Case, Judgement, Problem, Result
 from openskillsbench.number_table import Row, numbers
 from openskillsbench.page import (
     Lane,
+    Top,
     answer,
     count,
     document,
@@ -62,14 +63,14 @@ class About:
 def to_html(page: ProblemComparison, about: About) -> str:
     task = f"{page.task.title}, {count(len(page.task.problems), wording_of(page.task).part)}"
     parts = (
-        facts(page, task, "tries", _planned(page)),
         _problems(page, about),
         about.after_table(page),
         _numbers(page),
         _tries(page, about),
         _how_to_read(page, about),
     )
-    return document(page, _answer(page, about), parts)
+    said = facts(page, task, "tries", _planned(page))
+    return document(page, _answer(page, about), said, parts)
 
 
 def _planned(page: ProblemComparison) -> int:
@@ -85,7 +86,7 @@ def _shown(page: ProblemComparison) -> tuple[ProblemResult, ...]:
     return tuple(result for result in in_lanes(page) if _is_shown(page, result.setup.id))
 
 
-def _answer(page: ProblemComparison, about: About) -> str:
+def _answer(page: ProblemComparison, about: About) -> Top:
     if not page.task.is_chosen:
         return _measured(page, about)
     size, wording = len(page.task.problems), wording_of(page.task)
@@ -97,7 +98,13 @@ def _answer(page: ProblemComparison, about: About) -> str:
             "yet. Go on with the comparison to do the rest.",
         )
     lanes = [
-        Lane(result, f"{result.solved} of {len(result.reviews)}", wording.solved, "per try")
+        Lane(
+            result,
+            f"{result.solved} of {len(result.reviews)}",
+            wording.solved,
+            "per try",
+            result.solved / len(result.reviews),
+        )
         for result in in_lanes(page)
     ]
     notes = warnings(page.results, wording.words)
@@ -112,7 +119,7 @@ def _answer(page: ProblemComparison, about: About) -> str:
     return answer(sentences[0], notes, lanes, gaps(page.results, size, page.runs), call)
 
 
-def _measured(page: ProblemComparison, about: About) -> str:
+def _measured(page: ProblemComparison, about: About) -> Top:
     """Say which parts leave room for a skill to help."""
     none, wording = page.results[0], wording_of(page.task)
     tried = [problem.id for problem in page.task.problems if none.tries(problem.id)]

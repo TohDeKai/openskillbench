@@ -132,6 +132,18 @@ def test_nothing_the_browser_gets_says_who_made_a_page(tmp_path: Path) -> None:
     assert page.count("Try it live") == 3
 
 
+def test_the_choices_open_in_the_colours_that_were_chosen_in_the_app(tmp_path: Path) -> None:
+    run = finish(tmp_path, small_set())
+
+    with judged(run) as browser:
+        address = f"{browser.start}1"
+        dark = browser.ask(address, Cookie="openskillsbench-look=dark")[2].decode()
+        other = browser.ask(address, Cookie='openskillsbench-look="onload')[2].decode()
+
+    assert '<html lang="en" data-look="dark">' in dark
+    assert '<html lang="en">' in other
+
+
 def test_a_live_page_is_kept_apart_from_the_choices(tmp_path: Path) -> None:
     run = finish(tmp_path, small_set())
 

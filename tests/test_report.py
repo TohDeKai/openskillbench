@@ -19,6 +19,7 @@ from test_runs import (
 
 from openskillsbench import runs
 from openskillsbench.model import Attempt, UserError
+from openskillsbench.page import headline
 from openskillsbench.report import write_results
 
 ATTACK = '</td><script>alert(1)</script><img src=x onerror="alert(2)">'
@@ -78,6 +79,23 @@ def test_the_answer_shows_each_setup_with_its_cost_and_the_no_skill_result(tmp_p
     assert "careful against quick 3.0 bugs against 0.0 More bugs" in answer
 
 
+def test_all_lanes_share_one_scale_with_a_line_at_no_skill(tmp_path: Path) -> None:
+    by_setup = {
+        "none": review_with(finding(1)),
+        "a": review_with(finding(1), finding(2), finding(3)),
+    }
+    page = page_of(finish(tmp_path, by_setup), tmp_path)
+
+    scales = re.findall(r'<div class="scale"[^>]*>(.*?)</div>', page)
+    columns = [re.findall(r"<span>((?:<i></i>)*)<b>(\d)</b></span>", scale) for scale in scales]
+    # Seven equal columns in every lane, so a block further to the right always means more bugs.
+    assert [[number for _, number in lane] for lane in columns] == [list("0123456")] * 3
+    found = [[int(number) for blocks, number in lane if blocks] for lane in columns]
+    assert found == [[3], [0], [1]]
+    # The line through all lanes goes through the middle of the column where no skill stands.
+    assert f'class="lanes" style="--none:{1.5 / 7:.2%}"' in page
+
+
 def test_a_setup_without_reviews_shows_no_count(tmp_path: Path) -> None:
     run = start(tmp_path, make_order(tmp_path))
 
@@ -101,9 +119,29 @@ def test_the_page_needs_nothing_from_outside(tmp_path: Path) -> None:
     page = page_of(finish(tmp_path, {}), tmp_path)
 
     assert "default-src 'none'; style-src 'unsafe-inline'" in page
-    assert not re.search(r"<(script|link|img|iframe)|@import|\b(src|href)=", page)
-    assert set(re.findall(r"url\(([^,]+),", page)) == {"data:font/otf;base64"}
+    assert page.count('<link rel="icon" href="data:image/svg+xml;base64,') == 1
+    rest = re.sub(r'<link rel="icon" href="data:[^"]+">', "", page)
+    assert not re.search(r"<(script|link|img|iframe)|@import|\b(src|href)=", rest)
+    assert set(re.findall(r"url\(([^,]+),", page)) == {"data:font/woff2;base64"}
     assert "font-src data:" in page
+
+
+def test_light_and_dark_can_be_chosen_without_a_script(tmp_path: Path) -> None:
+    page = page_of(finish(tmp_path, {}), tmp_path)
+
+    assert re.findall(r'name="look" id="([^"]+)"', page) == ["look-light", "look-dark", "look-auto"]
+    assert re.findall(r'name="look" id="([^"]+)"[^>]* checked>', page) == ["look-auto"]
+    for look in ("light", "dark"):
+        assert f":has(#look-{look}:checked)){{color-scheme:{look}}}" in page
+
+
+def test_the_name_of_a_skill_is_never_split_in_the_headline() -> None:
+    shown = headline("On this task, careful-review found more bugs than <no-skill>.")
+
+    assert shown == (
+        '<h1>On this task, <span class="whole">careful-review</span> found more bugs than '
+        '<span class="whole">&lt;no-skill&gt;.</span></h1>'
+    )
 
 
 @pytest.mark.parametrize("stand_in", [True, False])

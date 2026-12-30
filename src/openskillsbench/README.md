@@ -8,7 +8,7 @@ This package compares two skills and no skill on one task: a code review, a set 
 | --- | --- |
 | `cli.py` | The `app`, `compare`, `judge`, `report` and `download` commands |
 | `compare.py` | The steps of a comparison, without printing or asking. The command line and the app both use it |
-| `local_server.py` | What every page served on this computer needs to keep other web pages out |
+| `local_server.py` | What every page served on this computer needs to keep other web pages out, and the choice of light or dark |
 | `settings.py` | Reads and checks the settings file |
 | `skills.py` | Checks a skill folder and takes its fingerprint |
 | `sandbox.py`, `docker.py`, `Dockerfile` | Run one review, one try at a bug or a problem, or one page in a sealed container |
@@ -21,8 +21,8 @@ This package compares two skills and no skill on one task: a code review, a set 
 | `verdicts.py` | Picks the judge that belongs to a try at a problem or a bug |
 | `runs.py` | The run folder. It plans, saves and continues a comparison |
 | `results.py`, `page.py`, `results.css` | What all kinds of results share: costs, sentences, and the parts of the page |
-| `number_table.py` | The table with the numbers of each setup, and the badges that compare them with no skill |
-| `look.py`, `look.css`, `fonts/` | The look of every page, with its two typefaces and their licences. [The design document](../../DESIGN.md) explains it |
+| `number_table.py` | The table with the numbers of each setup, and the badges and bars that compare them with no skill |
+| `look.py`, `look.css`, `fonts/`, `logo.svg`, `icon.svg` | The look of every page in light and dark, with the logo and two typefaces. They come from [the brand kit](../../brand/README.md). [The design document](../../DESIGN.md) explains it |
 | `summary.py`, `report.py` | The numbers and the results page for reviews. `report.py` also writes the files for every kind |
 | `model.py` | The data types that the other files share |
 
@@ -68,8 +68,10 @@ In `app/`:
 | `library.py` | Finds the installed skills, the past runs, and what a model got wrong without a skill |
 | `form.py` | Turns the form into settings, and settings into the form |
 | `form_page.py`, `ready_page.py`, `run_pages.py` | The pages: the form, the cost, and the runs |
+| `lanes.py` | Shows how many tries each setup has, and how many are done |
 | `layout.py`, `style.py` | What the pages share, and what the app adds to the look |
 | `skill_picker.js` | Turns the two skill fields into dropdowns that you can search |
+| `summary.js` | Says beside the form what is chosen so far |
 | `setup_form.js` | Says in the heading of each folded part of the form what is in it, and ticks several parts at once |
 
 ## Add a reported bug

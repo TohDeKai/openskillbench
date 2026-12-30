@@ -13,7 +13,7 @@ from urllib.parse import parse_qs
 
 from openskillsbench.app.form import FormError, Values, first
 from openskillsbench.app.form_page import form_page
-from openskillsbench.app.layout import Frame, alert, band, document, text
+from openskillsbench.app.layout import Frame, alert, document, text
 from openskillsbench.app.library import PastRun
 from openskillsbench.app.ready_page import ready_page
 from openskillsbench.app.run_pages import now_page, runs_page, state_of
@@ -159,12 +159,13 @@ class _Handler(LocalHandler):
         self._runs(alert(heading, f"They are the file {page.resolve()}"))
 
     def _problem(self, status: int, said: str) -> None:
-        body = band(f'<h1>That did not work</h1><p class="lead" role="alert">{text(said)}</p>')
+        body = f"""<div class="in list"><h1>That did not work</h1>
+<p class="lead" role="alert">{text(said)}</p></div>"""
         self._page(document, "That did not work", body, status=status)
 
     def _page(
         self, make: Callable[..., str], *given: object, status: int = 200, **more: object
     ) -> None:
         nonce = secrets.token_urlsafe(16)
-        frame = Frame(self._home, nonce, is_running=self.session.is_busy)
+        frame = Frame(self._home, nonce, is_running=self.session.is_busy, look=self.look)
         self.send_page(make(frame, *given, **more), nonce, ASKS_ITSELF, status)

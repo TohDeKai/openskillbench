@@ -21,6 +21,7 @@ from openskillsbench.model import Look
 from openskillsbench.number_table import Row, numbers
 from openskillsbench.page import (
     Lane,
+    Top,
     answer,
     count,
     document,
@@ -59,12 +60,12 @@ def to_html(page: DesignComparison) -> str:
         len(page.run.plan),
     )
     if page.places is None:
-        return document(page, _before(page), [said])
+        return document(page, _before(page), said, [])
     parts = (_rounds, _numbers, _pages, _how_to_read)
-    return document(page, _answer(page), [said, *(part(page) for part in parts)])
+    return document(page, _answer(page), said, [part(page) for part in parts])
 
 
-def _before(page: DesignComparison) -> str:
+def _before(page: DesignComparison) -> Top:
     """Say what comes next, and nothing that could sway the choices."""
     if len(page.reviews) < len(page.run.plan):
         return notice(
@@ -80,7 +81,7 @@ def _before(page: DesignComparison) -> str:
     )
 
 
-def _answer(page: DesignComparison) -> str:
+def _answer(page: DesignComparison) -> Top:
     notes = [*warnings(page.results, WORDS)]
     if len(page.rounds) < fewest_rounds():
         notes.insert(
@@ -100,6 +101,7 @@ def _answer(page: DesignComparison) -> str:
             f"{page.first(result.setup.id)} of {len(page.rounds)}",
             "in first place",
             "per page",
+            page.first(result.setup.id) / len(page.rounds),
         )
         for result in in_lanes(page)
     ]
@@ -134,7 +136,7 @@ def _rounds(page: DesignComparison) -> str:
     say = """Each picture shows what a laptop shows first. Click it for the whole page. The live
 page is the real one: you can use it, but it cannot reach the internet."""
     fonts = "" if page.has_fonts else _no_fonts(page)
-    return section("rounds", "Who made what", fonts + shown, say)
+    return section("rounds", "Who made what", fonts + shown, say, is_wide=True)
 
 
 def _no_fonts(page: DesignComparison) -> str:

@@ -19,7 +19,9 @@ const SEEN = `(() => {
     return { size: parseFloat(fontSize), weight: Number(fontWeight), left, right,
       color: color.match(/\\d+/g).map(Number) };
   };
+  const colorsOf = (it, name) => getComputedStyle(it)[name].match(/\\d+/g).map(Number);
   return {
+    row: on && colorsOf(on, "backgroundColor"), ground: colorsOf(document.documentElement, "backgroundColor"),
     levels: abouts.map((it) => ["b", "small", "span"].map((tag) =>
       styleOf(it.parentNode.querySelector(tag)))),
     abouts: abouts.map((it) => it.textContent.trim()),
@@ -35,6 +37,12 @@ const SEEN = `(() => {
     runs: runs.value, set: read(document.querySelector(".choice:has(>.pick :checked) [data-runs]+p")),
     only: [...document.querySelectorAll(".choice:has(>.pick :checked) [name=only]:checked")]
       .map((it) => it.value),
+    // The panel beside the form: what is chosen so far, and if its button can be reached.
+    soFar: [...document.querySelectorAll("[data-chosen]")].filter((it) => it.offsetParent).map(read),
+    canGoOn: (() => {
+      const { top, bottom } = document.querySelector(".step .go").getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    })(),
     folds: [...document.querySelectorAll("[data-says]")].filter((it) => it.offsetParent)
       .map((it) => read(it.querySelector("summary span"))),
   };
@@ -64,7 +72,9 @@ async function use(steps) {
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1000, height: 700, deviceScaleFactor: 1, mobile: false,
   });
-  while (await run("document.readyState") !== "complete") await wait(20);
+  // A new tab is "complete" too, while it is still blank.
+  const isLoaded = `location.href !== "about:blank" && document.readyState === "complete"`;
+  while (!await run(isLoaded)) await wait(20);
   await run(`document.forms[0].addEventListener("submit", (event) => {
     event.preventDefault(); window.sent = (window.sent ?? 0) + 1; });`);
   const seen = [];

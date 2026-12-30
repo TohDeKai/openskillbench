@@ -46,6 +46,13 @@ USES = {
     "emptied": [["click", OTHER], ["press", "Backspace"], ["click", "h1"]],
     "button": [["click", f"{FIELD}+button"], ["click", f"{FIELD}+button"]],
     "tab": [["click", "h1"], ["press", "Tab"]],
+    "dark": [["click", "#look-dark"], ["click", FIELD], ["press", "ArrowDown"]],
+    "light": [
+        ["click", "#look-dark"],
+        ["click", "#look-light"],
+        ["click", FIELD],
+        ["press", "ArrowDown"],
+    ],
     "folds": [
         ["click", "h1"],
         ["click", ".choice:has(:checked) .fold summary"],
@@ -62,9 +69,10 @@ USES = {
         ["click", '.choice:has(>.pick :checked) [data-tick="*"]'],
         ["click", ".choice:has(>.pick :checked) .tick"],
     ],
+    "local": [["click", '[value="local"]'], ["click", "#local_name"], ["type", "qwen"]],
 }
 Seen = dict[str, list[dict[str, Any]]]
-HIGHLIGHTED_ROW = [0xD9, 0xEC, 0xE1]
+GROUNDS = {"light": [0xF8, 0xF7, 0xF4], "dark": [0x03, 0x01, 0x01]}
 
 
 def contrast(one: list[int], other: list[int]) -> float:
@@ -209,17 +217,19 @@ def test_a_description_is_one_small_line_below_the_name_if_there_is_one(seen: Se
 
 
 @pytest.mark.docker
-def test_the_name_stands_out_then_the_description_then_the_place(seen: Seen) -> None:
-    levels = seen["browse"][0]["levels"]
+@pytest.mark.parametrize("look", ["light", "dark"])
+def test_the_name_stands_out_then_the_description_then_the_place(seen: Seen, look: str) -> None:
+    opened = seen[look][-1]
+    levels, row = opened["levels"], opened["row"]
+    assert opened["ground"] == GROUNDS[look]
     assert len(levels) == 2
     for name, about, place in levels:
         assert name["size"] > about["size"] > place["size"]
         assert name["weight"] > about["weight"] == place["weight"]
-        assert name["color"] == [0, 0, 0]
         assert place["left"] >= name["right"]
         for quiet in (about, place):
-            assert len(set(quiet["color"])) == 1, "a plain grey"
-            assert contrast(quiet["color"], HIGHLIGHTED_ROW) >= 4.5
+            assert contrast(name["color"], row) > 2 * contrast(quiet["color"], row)
+            assert contrast(quiet["color"], row) >= 4.5
 
 
 @pytest.mark.docker
@@ -249,6 +259,30 @@ def test_one_button_sets_up_the_second_round_and_others_tick_all_or_none(seen: S
     assert every["folds"][0] == "All 12"
     assert most["folds"][0].startswith("11 of 12. ")
     assert most["folds"][0].endswith(", and 6 more")
+
+
+@pytest.mark.docker
+def test_the_panel_says_what_is_chosen_so_far(seen: Seen) -> None:
+    skills, task, model = seen["browse"][1]["soFar"]
+    assert skills == "review-agent and careful, against no skill"
+    assert task == "Heroes, the first screen of a web page"
+    assert model == "Free stand-in"
+
+    assert seen["named"][-1]["soFar"][0].startswith("security-review and careful")
+    first_round, second_round, *_ = seen["rounds"]
+    assert first_round["soFar"][:2] == ["No skill only", "Bugs that people reported"]
+    assert second_round["soFar"][0] == "careful, against no skill"
+    unnamed, _, named = seen["local"]
+    assert (unnamed["soFar"][2], named["soFar"][2]) == ("Not chosen yet", "qwen")
+
+
+@pytest.mark.docker
+def test_the_button_stays_in_reach_while_the_settings_are_open(seen: Seen) -> None:
+    assert all(moment["canGoOn"] for moment in seen["folds"])
+
+
+def test_what_the_panel_says_needs_the_script_and_is_hidden_without_it() -> None:
+    assert '<dl class="facts" hidden>' in page(NAMES)
 
 
 def test_the_fields_still_suggest_skills_without_the_script() -> None:

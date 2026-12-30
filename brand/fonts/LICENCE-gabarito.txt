@@ -1,25 +1,6 @@
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: fonts-karla
-Source: https://github.com/googlefonts/karla.git
+Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito)
 
-Files: *
-Copyright:
- 2011-2012, Jonathan Pinhorn <jonpinhorn.typedesign@gmail.com>
- 2019, 2020 Mirko Velimirovic <bghryct@gmail.com>
- 2020 Viviana Monsalve <viviana.monsalve.a@gmail.com>
- 2011—2020 The Karla Project Authors
-License: OFL-1.1
-
-Files: debian/*
-Copyright:
- 2014 Jordi Mallach <jordi.mallach@collabora.co.uk>
- 2015, 2018, 2021 Andrej Shadura <andrewsh@debian.org>
-License: OFL-1.1 or GPL-2+
-
-License: OFL-1.1
- Copyright 2019 The Karla Project Authors (https://github.com/googlefonts/karla)
- .
- This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
  This license is copied below, and is also available with a FAQ at:
  http://scripts.sil.org/OFL
  .

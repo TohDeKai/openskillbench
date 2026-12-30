@@ -1,6 +1,6 @@
 """The parts of the results page that every kind of task shares.
 
-The green top gives the answer, with one lane for each setup. Everything below it is the evidence.
+The top gives the answer, with one lane for each setup. Everything below it is the evidence.
 """
 
 from __future__ import annotations
@@ -13,13 +13,21 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from openskillsbench.look import FONT_RULE, LOOK
+from openskillsbench.look import (
+    FONT_RULE,
+    LOGO,
+    LOOK,
+    TAB_ICON,
+    alert_box,
+    icon,
+    look_switch,
+)
 from openskillsbench.model import Outcome
 from openskillsbench.results import Comparison, Gap, Review, SetupResult, duration, money
 
 CSS = (Path(__file__).parent / "results.css").read_text()
 # A page without this mark was made with an older look, and can be made again.
-MARK = '<meta name="generator" content="openskillsbench, look 3">'
+MARK = '<meta name="generator" content="openskillsbench, look 5">'
 OUTCOMES = {
     Outcome.FINISHED: "Finished",
     Outcome.TIME_LIMIT: "Stopped at the time limit",
@@ -28,6 +36,11 @@ OUTCOMES = {
     Outcome.ERROR: "Failed",
 }
 COLOUR = {"more": "good", "fewer": "bad", "too close to call": "open"}
+SIGNS = {
+    "more": '<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>',
+    "fewer": '<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>',
+    "too close to call": '<path d="M5 9h14M5 15h14"/>',
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +51,18 @@ class Lane:
     figure: str
     of: str
     each: str
-    more: str = ""
+    # Where it stands from left to right, from 0 to 1. All lanes share this scale.
+    at: float
+    # What to draw there instead of a bar.
+    plot: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Top:
+    """What a reader sees first: the answer in a sentence, and then the lanes if there are any."""
+
+    head: str
+    lanes: str = ""
 
 
 def has_new_look(file: Path) -> bool:
@@ -63,7 +87,7 @@ def in_lanes[R: SetupResult[Any]](page: Comparison[Any, R]) -> tuple[R, ...]:
     return (*skills, none)
 
 
-def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
+def document(page: Comparison[Any, Any], top: Top, facts: str, parts: Iterable[str]) -> str:
     a, b = (result.setup.label for result in page.results[1:])
     return f"""<!doctype html>
 <html lang="en">
@@ -72,13 +96,14 @@ def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
 {FONT_RULE}; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">{MARK}
-<title>{text(a)} or {text(b)}? openskillsbench</title>
+<title>{text(a)} or {text(b)}? openskillsbench</title>{TAB_ICON}
 <style>{LOOK}{CSS}</style>
 </head>
 <body>
-{_stand_in(page)}<header class="brand"><div class="in">openskillsbench</div></header>
-<main><div class="band"><div class="in">{top}</div></div>
-<div class="in">{"".join(parts)}</div></main>
+<header class="menu"><span class="logo" role="img" aria-label="openskillsbench">{LOGO}</span>
+{look_switch()}</header>{_stand_in(page)}
+<main class="in"><div class="split"><div>{top.head}</div>{facts}</div>
+{top.lanes}{"".join(parts)}</main>
 </body>
 </html>
 """
@@ -87,14 +112,26 @@ def document(page: Comparison[Any, Any], top: str, parts: Iterable[str]) -> str:
 def _stand_in(page: Comparison[Any, Any]) -> str:
     if not page.run.stand_in:
         return ""
-    return """<aside class="alert"><div class="in"><strong>These numbers are made up.</strong>
-<p>No real model was used and nothing was spent. This page only shows that the comparison works.</p>
-</div></aside>"""
+    said = alert_box(
+        "These numbers are made up.",
+        "No real model was used and nothing was spent. This page only shows that the comparison "
+        "works.",
+    )
+    return f'<aside class="alert"><div class="in">{said}</div></aside>'
 
 
-def notice(heading: str, body: str) -> str:
+def notice(heading: str, body: str) -> Top:
     """The top of a page that has no answer yet."""
-    return f'<h1>{heading}</h1><p class="lead">{body}</p>'
+    return Top(f'<h1>{heading}</h1><p class="lead">{body}</p>')
+
+
+def headline(sentence: str) -> str:
+    """Most skills have a hyphen in their name, and a line must not break there."""
+    words = (
+        f'<span class="whole">{text(word)}</span>' if "-" in word else text(word)
+        for word in sentence.split()
+    )
+    return f"<h1>{' '.join(words)}</h1>"
 
 
 def answer[R: SetupResult[Any]](
@@ -103,7 +140,7 @@ def answer[R: SetupResult[Any]](
     lanes: Sequence[Lane],
     gaps: Sequence[Gap[R]],
     calls: Callable[[Gap[R]], tuple[str, str]],
-) -> str:
+) -> Top:
     """`calls` gives the words for a gap, and what it rests on."""
     said = "".join(f'<p class="lead">{text(note)}</p>' for note in notes)
     against_none, between = gaps[:2], gaps[2]
@@ -113,16 +150,21 @@ def answer[R: SetupResult[Any]](
     )
     names = f"{text(between.first.setup.label)} against {text(between.second.setup.label)}"
     words, why = calls(between)
-    return f"""<h1>{text(sentence)}</h1>{said}
-<div class="lanes">{shown}{_lane(none, none, "")}
+    body = f"""<div class="lanes" style="--none:{none.at:.2%}">{shown}{_lane(none, none, "")}
 <div class="between"><p><strong>{names}</strong><br>{why}</p>
-<p class="call {COLOUR[between.verdict]}"><strong>{words}</strong></p></div></div>"""
+{_verdict(between, words)}</div></div>"""
+    return Top(headline(sentence) + said, body)
 
 
 def _call[R: SetupResult[Any]](gap: Gap[R], calls: Callable[[Gap[R]], tuple[str, str]]) -> str:
     words, why = calls(gap)
-    return f"""<p class="call {COLOUR[gap.verdict]}"><strong>{words}</strong>
-Against no skill: {why[0].lower()}{why[1:]}</p>"""
+    return _verdict(gap, words, f"\n<span>Against no skill: {why[0].lower()}{why[1:]}</span>")
+
+
+def _verdict(gap: Gap[Any], words: str, why: str = "") -> str:
+    """The words always stand beside the colour and the sign, which some people cannot see."""
+    sign = icon(SIGNS[gap.verdict])
+    return f'<p class="call {COLOUR[gap.verdict]}">{sign}<strong>{words}</strong>{why}</p>'
 
 
 def _lane(lane: Lane, none: Lane, call: str) -> str:
@@ -136,9 +178,15 @@ def _lane(lane: Lane, none: Lane, call: str) -> str:
     last = call or '<p class="base">What both skills are measured against.</p>'
     return f"""<section class="lane{"" if call else " none"}" aria-labelledby="{name}">
 <h2 class="name" id="{name}">{text(result.setup.label)}</h2>
-<div><p class="score"><span class="big">{lane.figure}</span> {lane.of}</p>{lane.more}</div>
+<p class="score"><span class="big">{lane.figure}</span> {lane.of}</p>
+<div class="plot">{lane.plot or _bar(lane)}</div>
 <p class="cost"><strong>{money(result.cost_usd or 0)}</strong> {lane.each}{against}</p>
 {last}</section>"""
+
+
+def _bar(lane: Lane) -> str:
+    """The figure as a length. It is already there in words, so it is not read aloud."""
+    return f'<span class="track" aria-hidden="true"><i style="width:{lane.at:.2%}"></i></span>'
 
 
 def facts(page: Comparison[Any, Any], task: str, things: str, planned: int) -> str:
@@ -153,13 +201,15 @@ def facts(page: Comparison[Any, Any], task: str, things: str, planned: int) -> s
         ("Spent", f"{money(page.spent_usd)} {cost}, with tries that did not finish"),
     )
     items = "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in shown)
-    return f'<dl class="facts">{items}</dl>'
+    return f'<dl class="facts side">{items}</dl>'
 
 
-def section(name: str, heading: str, body: str, say: str = "") -> str:
+def section(name: str, heading: str, body: str, say: str = "", *, is_wide: bool = False) -> str:
+    """The heading stands to the left of what it is about, or above it if that needs the width."""
     said = f'<p class="say">{say}</p>' if say else ""
-    return f"""<section aria-labelledby="{name}"><h2 id="{name}">{heading}</h2>{said}{body}
-</section>"""
+    kind = "wide" if is_wide else "part"
+    return f"""<section class="{kind}" aria-labelledby="{name}">
+<div class="about"><h2 id="{name}">{heading}</h2>{said}</div><div>{body}</div></section>"""
 
 
 def fold(name: str, heading: str, hint: str, body: str, tag: str = "h2") -> str:
