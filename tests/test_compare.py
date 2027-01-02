@@ -16,7 +16,8 @@ def test_a_free_trial_is_saved_as_the_stand_in_and_not_as_the_model_it_stands_fo
     tmp_path: Path,
 ) -> None:
     real = make_order(tmp_path)
-    settings = replace(real.settings, model=replace(real.settings.model, thinking="low"))
+    model = replace(real.settings.model, thinking="low")
+    settings = replace(real.settings, model=model, task="refunds")
 
     order = compare.make_order(settings, real.setups, real.task, made_up=True)
 

@@ -11,7 +11,6 @@ from openskillsbench.designs import judging
 from openskillsbench.designs.choices import load_choices
 from openskillsbench.model import BriefSet, UserError
 from openskillsbench.report import write_results
-from openskillsbench.tasks import load_task
 
 
 class Ranking:
@@ -63,7 +62,7 @@ class Ranking:
 
     def _rank(self) -> None:
         run = self._run
-        task = load_task(run.settings.task, run.settings.problems)
+        task = runs.task_of(run)
         if not isinstance(task, BriefSet):
             raise UserError("This run has no pages to rank.")
         if run.task_fingerprint != task.fingerprint:

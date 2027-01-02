@@ -225,7 +225,7 @@ The results page shows how often each setup had to be told, in the row "had to b
 
 ## Read the results
 
-Each comparison has its own folder in `runs/`, with `results.html`, `results.json` and every transcript. Git ignores `runs/`.
+Each comparison has its own folder in `runs/`, with `results.html`, `results.json`, every transcript and a copy of the parts of its task that it used. Git ignores `runs/`.
 
 - **Effectiveness** is the average number of planted bugs found, out of six. For a task that is being measured, it is out of all its bugs. For bug reports and programming problems, it is the number fixed or solved, out of all tries. For web pages, it is the number of rounds in which you put a setup first.
 - **In a review, a gap between bugs counts from 1.5.** The page calls anything smaller "too close to call".
@@ -236,7 +236,9 @@ In "The numbers" on the results page, a badge beside each number compares the sk
 
 Every page comes in light and dark. It follows your computer until you use the switch at the top. The app remembers your choice; a results page does not.
 
-To score a saved comparison again for free, run `uv run openskillsbench report runs/<folder>`. This works only while the task and its instructions are the same. After a change to those, the old results page stays as it was.
+To score a saved comparison again for free, run `uv run openskillsbench report runs/<folder>`. This now works after the task is edited too, such as when a brief is renamed, because each comparison keeps its own copy of the task. While the task still gives the model the same, its newest answers and checks are used. A comparison whose task changed cannot go on, but you can still rebuild its results and rank its pages. Programming problems are not copied, so their download must still be on this computer.
+
+The copy does not help a comparison saved before there were copies, or after a change to the instructions that openskillsbench itself gives the model. Then the old results page stays as it was.
 
 ## Where things are
 

@@ -42,7 +42,12 @@ def known_tasks() -> tuple[str, ...]:
 
 def kind_of(task_id: str) -> Kind:
     """What a task is about. It reads little, and needs no download."""
-    about = _read_object(task_folder(task_id) / "task.json")
+    return kind_in(task_folder(task_id))
+
+
+def kind_in(folder: Path) -> Kind:
+    """What the task in this folder is about: a packaged task, or a run's own copy of one."""
+    about = _read_object(folder / "task.json")
     if "source" in about:
         return Kind.PROBLEMS
     if "cases" in about:
@@ -62,7 +67,12 @@ def task_folder(task_id: str) -> Path:
 
 
 def load_task(task_id: str, problems: Collection[str] = ()) -> AnyTask:
-    folder, kind = task_folder(task_id), kind_of(task_id)
+    return read_folder(task_folder(task_id), problems)
+
+
+def read_folder(folder: Path, problems: Collection[str] = ()) -> AnyTask:
+    """Read the task in this folder. It is named after the folder."""
+    kind = kind_in(folder)
     if kind is Kind.PROBLEMS:
         return read_problem_set(folder, problems)
     if kind is Kind.DESIGNS:
@@ -70,8 +80,62 @@ def load_task(task_id: str, problems: Collection[str] = ()) -> AnyTask:
     if kind is Kind.FIXES:
         return fixes.read_cases(folder, problems)
     if problems:
-        raise UserError(f"The task {task_id!r} has no problems to choose, so leave `problems` out.")
+        raise UserError(
+            f"The task {folder.name!r} has no problems to choose, so leave `problems` out."
+        )
     return read_task(folder)
+
+
+def copy_task(folder: Path, problems: Collection[str], target: Path) -> None:
+    """Copy what scoring and the results need, for the chosen parts only.
+
+    A downloaded file stays out. The copied task.json names it by its fingerprint, and says which
+    of its problems the task takes.
+    """
+    try:
+        about = _read_object(folder / "task.json")
+        files = _files_to_copy(folder, kind_in(folder), about, problems)
+        for name, data in files.items():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            (target / name).write_bytes(data)
+    except (OSError, KeyError, TypeError) as error:
+        raise UserError(f"The task in {folder} could not be copied: {error}.") from error
+
+
+def _files_to_copy(
+    folder: Path, kind: Kind, about: dict[str, Any], chosen: Collection[str]
+) -> dict[str, bytes]:
+    """Each file to copy, by its path in the copy."""
+    if kind is Kind.DESIGNS:
+        briefs = _only(about["briefs"], chosen)
+        texts = _files(folder, [f"briefs/{it['id']}.md" for it in briefs])
+        return {"task.json": _json({**about, "briefs": briefs}), **texts}
+    if kind is Kind.FIXES:
+        cases = _only(about["cases"], chosen)
+        files = {"task.json": _json({**about, "cases": cases})}
+        for name in (f"cases/{it['id']}" for it in cases):
+            files |= _files(folder, [f"{name}/checks.py"]) | _tree(folder, f"{name}/project")
+        return files
+    if kind is Kind.BUGS:
+        plain = _files(folder, ["task.json", "answers.json"])
+        return plain | _tree(folder, "before") | _tree(folder, "change")
+    return _files(folder, ["task.json"])
+
+
+def _files(folder: Path, names: list[str]) -> dict[str, bytes]:
+    return {name: (folder / name).read_bytes() for name in names}
+
+
+def _tree(folder: Path, name: str) -> dict[str, bytes]:
+    return {f"{name}/{path}": data for path, data in repository.read_tree(folder / name).items()}
+
+
+def _only(items: list[dict[str, Any]], chosen: Collection[str]) -> list[dict[str, Any]]:
+    return [item for item in items if not chosen or item["id"] in chosen]
+
+
+def _json(data: dict[str, Any]) -> bytes:
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
 
 
 def source_of(folder: Path) -> Source | None:
