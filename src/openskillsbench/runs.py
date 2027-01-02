@@ -8,13 +8,13 @@ import random
 import re
 import shutil
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from openskillsbench import alone, to_type
+from openskillsbench import alone, tasks, to_type
 from openskillsbench.model import (
     WHOLE_PROJECT,
     AnyTask,
@@ -42,6 +42,8 @@ from openskillsbench.model import (
 SCHEMA = 2
 CHANGES_FILE = "changes.json"
 TRIES = 2
+# The run's own copy of its task goes in a folder named after the task, inside this one.
+TASK_COPY = "task"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +53,8 @@ class Order:
     task: AnyTask
     claude_code: str
     stand_in: bool
+    # Where the task was read from. What scoring needs is copied from there into the run.
+    task_folder: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +163,12 @@ def create_run(root: Path, order: Order, image_id: str, key: str) -> Run:
         for file in (path for path in skill.folder.rglob("*") if path.is_file()):
             _refuse_key(file.read_bytes(), key, f"the skill file {skill.name}/{file.name}")
     folder, created = _new_folder(root, identity(order))
+    try:
+        _copy_task(order, folder)
+        setups = tuple(_copy_skill(setup, folder) for setup in order.setups)
+    except UserError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     run = Run(
         folder=folder,
         identity=identity(order),
@@ -166,7 +176,7 @@ def create_run(root: Path, order: Order, image_id: str, key: str) -> Run:
         settings=order.settings,
         prices_used=(order.settings.model.prices,),
         task_fingerprint=order.task.fingerprint,
-        setups=tuple(_copy_skill(setup, folder) for setup in order.setups),
+        setups=setups,
         claude_code=order.claude_code,
         image_ids=(image_id,),
         stand_in=order.stand_in,
@@ -188,6 +198,39 @@ def _new_folder(root: Path, run_identity: str) -> tuple[Path, datetime]:
             raise UserError(f"Could not make the run folder {folder}: {error.strerror}") from error
         else:
             return folder, created
+
+
+def _copy_task(order: Order, folder: Path) -> None:
+    """Keep what scoring needs, so that the run can be scored again after its task is edited."""
+    if order.task_folder is None:
+        return
+    settings = order.settings
+    copy = folder / TASK_COPY / settings.task
+    tasks.copy_task(order.task_folder, settings.problems, copy)
+    if tasks.read_folder(copy, settings.problems).fingerprint != order.task.fingerprint:
+        raise UserError("The task was edited while this started, so it did not start. Try again.")
+
+
+def task_copy(run: Run) -> Path | None:
+    """The run's own copy of its task. Runs from before there were copies have none."""
+    copy = run.folder / TASK_COPY / run.settings.task
+    return copy if (copy / "task.json").is_file() else None
+
+
+def task_of(run: Run) -> AnyTask:
+    """The task as the run had it.
+
+    While the packaged task still gives the model the same, it is the one, so that better answers
+    and checks count. After other edits, it is the run's own copy.
+    """
+    copy = task_copy(run)
+    if copy is None:
+        return tasks.load_task(run.settings.task, run.settings.problems)
+    with suppress(UserError):
+        packaged = tasks.load_task(run.settings.task, run.settings.problems)
+        if packaged.fingerprint == run.task_fingerprint:
+            return packaged
+    return tasks.read_folder(copy, run.settings.problems)
 
 
 def _copy_skill(setup: Setup, folder: Path) -> Setup:

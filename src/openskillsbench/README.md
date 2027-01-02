@@ -19,7 +19,7 @@ This package compares two skills and no skill on one task: a code review, a set 
 | `repository.py` | Makes the small Git repository that the agent works in |
 | `scoring.py` | Matches findings to planted bugs by file and line |
 | `verdicts.py` | Picks the judge that belongs to a try at a problem or a bug |
-| `runs.py` | The run folder. It plans, saves and continues a comparison |
+| `runs.py` | The run folder. It plans, saves and continues a comparison, and keeps a copy of its task so that it can be scored again after the task is edited |
 | `results.py`, `page.py`, `results.css` | What all kinds of results share: costs, sentences, and the parts of the page |
 | `number_table.py` | The table with the numbers of each setup, and the badges and bars that compare them with no skill |
 | `look.py`, `look.css`, `fonts/`, `logo.svg`, `icon.svg` | The look of every page in light and dark, with the logo and two typefaces. They come from [the brand kit](../../brand/README.md). [The design document](../../DESIGN.md) explains it |

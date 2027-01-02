@@ -190,6 +190,10 @@ class Session:
             raise UserError("This comparison still runs. Its results come when it is done.")
         if past.run and past.standing is not Standing.CHANGED:
             _bring_up_to_date(past.run, past.page)
+        elif past.run and runs.task_copy(past.run):
+            # Its own copy of the task may still score it. If not, the page stays as it was.
+            with suppress(UserError):
+                _bring_up_to_date(past.run, past.page)
         if not past.page.exists():
             raise UserError(past.problem or "This comparison has no results to open.")
         return past.page, self._show(past.page.resolve().as_uri())
@@ -231,7 +235,7 @@ def _bring_up_to_date(run: runs.Run, page: Path) -> None:
 
 
 def _write(run: runs.Run) -> None:
-    write_results(run, load_task(run.settings.task, run.settings.problems))
+    write_results(run, runs.task_of(run))
 
 
 def _is_older(page: Path, folder: Path) -> bool:

@@ -138,14 +138,13 @@ def _app(stay_closed: bool) -> int:
 
 def _report(folder: Path) -> int:
     run = runs.load_run(folder)
-    task = load_task(run.settings.task, run.settings.problems)
-    print(f"Results: {write_results(run, task)}")
+    print(f"Results: {write_results(run, runs.task_of(run))}")
     return 0
 
 
 def _judge(folder: Path, stay_closed: bool) -> int:
     run = runs.load_run(folder)
-    task = load_task(run.settings.task, run.settings.problems)
+    task = runs.task_of(run)
     if not isinstance(task, BriefSet):
         raise UserError("This run has no designs to choose between. Its results are ready.")
     if run.task_fingerprint != task.fingerprint:

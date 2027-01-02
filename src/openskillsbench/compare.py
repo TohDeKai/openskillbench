@@ -36,7 +36,7 @@ from openskillsbench.page import count
 from openskillsbench.problems.summary import can_be_clear, wording_of
 from openskillsbench.standin import made_up_model, stand_in
 from openskillsbench.summary import BUGS_TO_COMPARE
-from openskillsbench.tasks import hand_out
+from openskillsbench.tasks import hand_out, task_folder
 from openskillsbench.verdicts import judge_saved
 
 RUNS_FOLDER = Path("runs")
@@ -142,6 +142,7 @@ def make_order(
         task=task,
         claude_code=sandbox.CLAUDE_CODE_VERSION,
         stand_in=made_up,
+        task_folder=task_folder(settings.task),
     )
 
 

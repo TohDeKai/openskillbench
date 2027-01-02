@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 import socket
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -10,7 +11,8 @@ from design_files import finish, small_set
 from test_app_library import add_skill
 from test_judging import Browser as RankingBrowser
 
-from openskillsbench.app import library, ranking, session
+from openskillsbench import runs
+from openskillsbench.app import library, session
 from openskillsbench.app.form import DEEPSEEK, model_id
 from openskillsbench.designs import live
 from openskillsbench.designs.choices import load_choices
@@ -428,8 +430,8 @@ def test_a_comparison_of_designs_hides_makers_and_single_costs_until_it_is_ranke
     task = small_set()
     run = finish(tmp_path, task)
     monkeypatch.setattr(live, "copy_fonts", lambda to: None)
-    for module in (library, ranking):
-        monkeypatch.setattr(module, "load_task", lambda *_: task)
+    monkeypatch.setattr(library, "load_task", lambda *_: task)
+    monkeypatch.setattr(runs, "task_of", lambda run: task)
     shown: list[str] = []
     with opened(root, home, shown) as app:
         listed = app.get("runs")
@@ -459,8 +461,8 @@ def test_a_ranking_that_cannot_open_says_why(
     tmp_path: Path, root: Path, home: Path, box: FakeSandbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = finish(tmp_path, small_set())
-    for module in (library, ranking):
-        monkeypatch.setattr(module, "load_task", lambda *_: small_set())
+    monkeypatch.setattr(library, "load_task", lambda *_: small_set())
+    monkeypatch.setattr(runs, "task_of", lambda run: small_set())
     box.docker_problem = "Docker is not running. Start it and try again."
     with opened(root, home) as app:
         page = app.get(f"runs/{run.id}/rank")
@@ -572,9 +574,8 @@ def test_runs_that_cannot_go_on_are_put_together_below_the_others(
     assert ">mine<" in old
 
 
-def test_a_run_whose_briefs_have_changed_is_not_offered_to_go_on(
-    root: Path, home: Path, box: FakeSandbox, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def stopped_run(root: Path, home: Path, box: FakeSandbox) -> Path:
+    """A run that was stopped before anything was done, with its results page replaced."""
     with opened(root, home) as app:
         box.go.clear()
         start(app, **FREE)
@@ -583,6 +584,16 @@ def test_a_run_whose_briefs_have_changed_is_not_offered_to_go_on(
         app.wait_for("stopped")
     (run,) = root.iterdir()
     (run / "results.html").write_text("as it was")
+    return run
+
+
+@pytest.mark.parametrize("has_copy", [True, False])
+def test_a_run_whose_briefs_have_changed_is_not_offered_to_go_on(
+    root: Path, home: Path, box: FakeSandbox, monkeypatch: pytest.MonkeyPatch, has_copy: bool
+) -> None:
+    run = stopped_run(root, home, box)
+    if not has_copy:
+        shutil.rmtree(run / "task")  # As in a run from before there were copies.
     monkeypatch.setattr(library, "is_changed", lambda run: True)
     shown: list[str] = []
 
@@ -593,7 +604,9 @@ def test_a_run_whose_briefs_have_changed_is_not_offered_to_go_on(
     assert "0 of 3 done" in listed.words
     assert "Its task has changed since, so it cannot go on." in listed.words
     assert f"?from={run.name}" not in listed.text
-    assert (run / "results.html").read_text() == "as it was"
+    # Its own copy of the task can still score it. Without one, the old page stays.
+    rebuilt = (run / "results.html").read_text() != "as it was"
+    assert rebuilt is has_copy
     assert len(shown) == 1
 
 

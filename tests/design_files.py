@@ -36,6 +36,13 @@ def finish(
     run = start(
         tmp_path, replace(order, settings=replace(order.settings, task="heroes"), task=task)
     )
+    return make_pages(run, look_of, told_to_go_on)
+
+
+def make_pages(
+    run: runs.Run, look_of: LookOf = lambda planned: FINE, told_to_go_on: SetupId | None = None
+) -> runs.Run:
+    """Every page of the run, made up, with what the checks found on it."""
     attempts = (done(told_to_go_on=planned.setup == told_to_go_on) for planned in run.plan)
     for saved in carry_out(run, Reviewer(*attempts, has_skill=True)):
         page = f"<!DOCTYPE html><html lang=en><title>{saved.planned.id}</title><h1>Hi</h1>"

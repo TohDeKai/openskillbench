@@ -18,7 +18,7 @@ from bug_files import make_task as make_bugs
 from design_files import finish, small_set
 from test_runs import make_order, start
 
-from openskillsbench import cli, sandbox, tasks
+from openskillsbench import runs, sandbox, tasks
 from openskillsbench.cli import main
 from openskillsbench.designs import live
 from openskillsbench.designs.choices import Choices, save_choices
@@ -268,7 +268,7 @@ def test_the_reviews_without_a_skill_can_be_asked_for_alone(folder: Path) -> Non
 def given(monkeypatch: pytest.MonkeyPatch) -> Callable[[AnyTask], None]:
     """Makes the program load this task, and not look for Docker."""
     monkeypatch.setattr(sandbox, "check_docker", lambda: None)
-    return lambda task: monkeypatch.setattr(cli, "load_task", lambda *_: task)
+    return lambda task: monkeypatch.setattr(runs, "task_of", lambda run: task)
 
 
 def test_only_a_finished_run_of_the_same_designs_can_be_judged(

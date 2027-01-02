@@ -14,7 +14,7 @@ from openskillsbench import runs
 from openskillsbench.designs.choices import load_choices
 from openskillsbench.model import UserError
 from openskillsbench.skills import description_of
-from openskillsbench.tasks import Kind, kind_of, known_tasks, load_task
+from openskillsbench.tasks import Kind, kind_in, kind_of, known_tasks, load_task
 
 # Where agents keep the skills that people installed by hand, below the home folder.
 PLACES = (
@@ -154,19 +154,32 @@ def _past_run(folder: Path) -> PastRun:
 
 
 def _standing(run: runs.Run, done: int) -> Standing:
-    task = run.settings.task
-    has_designs = task in known_tasks() and kind_of(task) is Kind.DESIGNS
     if done < len(run.plan):
-        standing = Standing.UNFINISHED
-    elif has_designs and not load_choices(run).is_revealed:
-        standing = Standing.TO_RANK
-    else:
-        return Standing.FINISHED
-    return Standing.CHANGED if is_changed(run) else standing
+        return Standing.CHANGED if is_changed(run) else Standing.UNFINISHED
+    if _has_designs(run) and not load_choices(run).is_revealed:
+        return Standing.TO_RANK if _can_rank(run) else Standing.CHANGED
+    return Standing.FINISHED
+
+
+def _has_designs(run: runs.Run) -> bool:
+    if copy := runs.task_copy(run):
+        return kind_in(copy) is Kind.DESIGNS
+    task = run.settings.task
+    return task in known_tasks() and kind_of(task) is Kind.DESIGNS
+
+
+def _can_rank(run: runs.Run) -> bool:
+    """Ranking makes nothing new, so the run's own copy of the briefs is enough for it."""
+    if runs.task_copy(run) is None:
+        return not is_changed(run)
+    try:
+        return runs.task_of(run).fingerprint == run.task_fingerprint
+    except UserError:
+        return False
 
 
 def is_changed(run: runs.Run) -> bool:
-    """Whether the task was edited after this run began."""
+    """Whether the task was edited after this run began, so that it cannot go on."""
     task = run.settings.task
     if task in known_tasks() and kind_of(task) is Kind.PROBLEMS:
         return False  # To know, it would read 134 MB for every look at the list.
