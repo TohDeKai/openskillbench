@@ -8,7 +8,7 @@ from test_app_library import add_skill
 from openskillsbench import settings as settings_file
 from openskillsbench.app import form
 from openskillsbench.app.form import DEEPSEEK, FormError, Offer, Values
-from openskillsbench.app.library import InstalledSkill
+from openskillsbench.app.library import Baseline, InstalledSkill
 from openskillsbench.model import Model, Prices, Settings, UserError
 
 OTHER = Model(
@@ -278,6 +278,60 @@ def test_the_form_of_a_saved_run_leaves_what_it_did_not_use_as_in_an_empty_form(
     assert len(switched.settings.problems) == 3
     assert not {"address", "name", "price_input"} & again.keys()
     assert again["send_key_as"] == ["x-api-key"]
+
+
+def test_a_new_form_has_no_skill_chosen(offer: Offer) -> None:
+    empty = form.first_values(offer)
+
+    assert not {"skill_a", "skill_b"} & empty.keys()
+    assert errors(empty, offer).keys() >= {"skill_a", "skill_b"}
+
+
+def test_a_new_form_keeps_the_model_and_task_of_the_last_run_but_not_its_skills(
+    typed: Values, offer: Offer, tmp_path: Path
+) -> None:
+    offer = form.make_offer(offer.skills, [OTHER, DEEPSEEK])
+    last = replace(form.read({**typed, "task": ["refunds"]}, offer, tmp_path).settings, model=OTHER)
+
+    again = form.without_skills(form.fill(last, offer, made_up=False, only=None))
+
+    assert (again["skill_a"], again["skill_b"]) == ([""], [""])
+    assert again["task"] == ["refunds"]
+    assert again["model"] == [form.model_id(OTHER)]
+    assert errors(again, offer).keys() == {"skill_a", "skill_b"}
+
+
+def easy_models(offer: Offer) -> dict[str, list[tuple[str, float, bool]]]:
+    return {
+        task.id: [(it.model, it.found, it.is_ours) for it in task.too_easy]
+        for task in offer.tasks
+        if task.too_easy
+    }
+
+
+def test_the_review_tasks_are_too_easy_for_deepseek_as_measured_for_the_readme(
+    offer: Offer,
+) -> None:
+    assert easy_models(offer) == {
+        "pauses": [("deepseek-flash", 17.4, True)],
+        "refunds": [("deepseek-flash", 5.8, True)],
+    }
+
+
+def test_a_result_from_this_computer_counts_before_the_measured_one(offer: Offer) -> None:
+    found = (
+        Baseline("refunds", "deepseek-flash", 3.4, 6, 5),
+        Baseline("pauses", "deepseek-flash", 18, 18, 1),
+        Baseline("bug-reports", "small", 12, 12, 24),
+        Baseline("refunds", "small", 4.9, 6, 5),
+    )
+
+    shown = easy_models(form.make_offer(offer.skills, [DEEPSEEK], found=found))
+
+    assert shown == {
+        "pauses": [("deepseek-flash", 18, False)],
+        "bug-reports": [("small", 12, False)],
+    }
 
 
 def parts_of(offer: Offer, task_id: str) -> list[str]:

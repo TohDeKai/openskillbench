@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from openskillsbench.app.library import InstalledSkill, Measured
+from openskillsbench.app.library import Baseline, InstalledSkill, Measured
 from openskillsbench.designs import read_briefs
 from openskillsbench.fixes import read_cases
 from openskillsbench.model import (
@@ -45,6 +45,11 @@ DEEPSEEK = Model(
     key_variable="DEEPSEEK_API_KEY",
     key_header="x-api-key",
     prices=Prices(input=0.30, cache_write=0.30, cache_read=0.006, output=1.20),
+)
+# Measured for the README, in five reviews each. A run on this computer counts for more.
+KNOWN_BASELINES = (
+    Baseline("refunds", DEEPSEEK.name, 5.8, 6, 5, is_ours=True),
+    Baseline("pauses", DEEPSEEK.name, 17.4, 18, 5, is_ours=True),
 )
 STAND_IN, OTHER, LOCAL = "stand-in", "other", "local"
 # A model that is typed in gets a variable of its own, so that it never gets another model's key.
@@ -81,6 +86,8 @@ class OfferedTask:
     # Why the parts cannot be shown, and what to do about it.
     missing: str = ""
     measured: tuple[Measured, ...] = ()
+    # The models that got nearly all of it right without a skill, so that a skill cannot show.
+    too_easy: tuple[Baseline, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,23 +115,35 @@ class FormError(Exception):
 
 
 def make_offer(
-    skills: Sequence[InstalledSkill], used: Iterable[Model], measured: Iterable[Measured] = ()
+    skills: Sequence[InstalledSkill],
+    used: Iterable[Model],
+    measured: Iterable[Measured] = (),
+    found: Iterable[Baseline] = (),
 ) -> Offer:
     """Offer the models that were used before, the last one first, and DeepSeek."""
     models: dict[str, Model] = {}
     for model in (*used, DEEPSEEK):
         models.setdefault(model_id(model), model)
-    rounds = tuple(measured)
-    tasks = tuple(_offered(task_id, rounds) for task_id in known_tasks())
+    rounds, easy = tuple(measured), too_easy(found)
+    tasks = tuple(_offered(task_id, rounds, easy) for task_id in known_tasks())
     return Offer(tuple(skills), tasks, tuple(models.values()))
 
 
-def _offered(task_id: str, measured: Iterable[Measured]) -> OfferedTask:
+def too_easy(found: Iterable[Baseline]) -> tuple[Baseline, ...]:
+    """What was found here comes first. What we measured counts only for what was not."""
+    baselines: dict[tuple[str, str], Baseline] = {}
+    for it in (*found, *KNOWN_BASELINES):
+        baselines.setdefault((it.task, it.model), it)
+    return tuple(it for it in baselines.values() if it.is_too_easy)
+
+
+def _offered(task_id: str, measured: Iterable[Measured], easy: Iterable[Baseline]) -> OfferedTask:
     kind, title = kind_of(task_id), title_of(task_id)
+    easy_here = tuple(it for it in easy if it.task == task_id)
     try:
         parts = _parts(kind, task_folder(task_id))
     except UserError as error:
-        return OfferedTask(task_id, title, kind, missing=str(error))
+        return OfferedTask(task_id, title, kind, missing=str(error), too_easy=easy_here)
     names = {part.id for part in parts}
     # A task can lose a part that an older round still names.
     rounds = (
@@ -132,7 +151,8 @@ def _offered(task_id: str, measured: Iterable[Measured]) -> OfferedTask:
         for it in measured
         if it.task == task_id
     )
-    return OfferedTask(task_id, title, kind, parts, measured=tuple(it for it in rounds if it.wrong))
+    wrong = tuple(it for it in rounds if it.wrong)
+    return OfferedTask(task_id, title, kind, parts, measured=wrong, too_easy=easy_here)
 
 
 def _parts(kind: Kind, folder: Path) -> tuple[Part, ...]:
@@ -172,6 +192,11 @@ def first_values(offer: Offer) -> Values:
         "per_review": ["0.5"],
         "minutes": ["15"],
     }
+
+
+def without_skills(values: Values) -> Values:
+    """A new comparison can start from the last one, but its two skills are chosen again."""
+    return {**values, "skill_a": [""], "skill_b": [""]}
 
 
 def _first_parts(offer: Offer, other_than: str = "") -> list[str]:

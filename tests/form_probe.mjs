@@ -34,6 +34,15 @@ const SEEN = `(() => {
     inView: !on || (row.top >= box.top - 1 && row.bottom <= box.bottom + 1),
     listInView: !list || box.bottom <= innerHeight + 1,
     bold: document.querySelectorAll("[role=option] i, [role=option] small b").length,
+    // The skills that fit the task come first, under a heading. A hint says when one does not.
+    heads: [...list?.querySelectorAll("[role=group]") ?? []]
+      .map((it) => [read(it.querySelector(".head")), it.querySelectorAll("[role=option]").length]),
+    misfits: [skill_a, skill_b].map((it) => {
+      const hint = document.getElementById(it.id + "-misfit");
+      const isDescribed = it.getAttribute("aria-describedby")?.split(" ").includes(hint?.id);
+      return { said: read(hint), sign: !!hint?.querySelector("svg"), isDescribed };
+    }),
+    placeholders: [skill_a.placeholder, skill_b.placeholder],
     runs: runs.value, set: read(document.querySelector(".choice:has(>.pick :checked) [data-runs]+p")),
     only: [...document.querySelectorAll(".choice:has(>.pick :checked) [name=only]:checked")]
       .map((it) => it.value),

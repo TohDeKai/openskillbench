@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from html import escape
 from pathlib import Path
 
+from openskillsbench.app.fit import words_of
 from openskillsbench.app.form import (
     CAN_BE_MEASURED,
     LOCAL,
@@ -19,8 +20,9 @@ from openskillsbench.app.form import (
     model_id,
 )
 from openskillsbench.app.layout import Frame, alert, document, host, text
-from openskillsbench.app.library import Measured
+from openskillsbench.app.library import Baseline, Measured
 from openskillsbench.fixes.page import BUGS
+from openskillsbench.look import WARNING, icon
 from openskillsbench.model import Model
 from openskillsbench.problems.page import PROBLEMS
 from openskillsbench.settings import THINKING
@@ -39,6 +41,10 @@ KINDS = {
 }
 # What the parts of a task are called.
 PARTS = {Kind.DESIGNS: "Briefs", Kind.FIXES: "Bugs", Kind.PROBLEMS: "Problems"}
+# What a model does with the parts of a task, and what they are called in a sentence.
+DONE = {Kind.BUGS: "found", Kind.FIXES: "fixed", Kind.PROBLEMS: "solved"}
+COUNTED = {Kind.BUGS: "bugs", Kind.FIXES: "bugs", Kind.PROBLEMS: "problems"}
+CHOOSE = "Choose a skill"
 # How often to try each part once it is known which ones a model gets wrong.
 REPEATS = {Kind.FIXES: BUGS.runs, Kind.PROBLEMS: PROBLEMS.runs}
 PRICES = (
@@ -64,12 +70,12 @@ class _Fields:
 <input id="{name}" name="{name}" value="{value}" {more}{self._state(name, help_text)}>
 {notes}</div>"""
 
-    def skill(self, name: str, label: str, help_text: str = "") -> str:
+    def skill(self, name: str, label: str, help_text: str = "", choose: str = CHOOSE) -> str:
         """A dropdown that you can search. The script of this page turns it into one."""
         value = escape(first(self.values, name))
         return f"""<div class="field"><label for="{name}">{label}</label>
 <div class="drop"><input id="{name}" name="{name}" value="{value}" list="installed"
-autocomplete="off" spellcheck="false" placeholder="Choose a skill"{self._state(name, help_text)}>
+autocomplete="off" spellcheck="false" placeholder="{choose}"{self._state(name, help_text)}>
 <button type="button" tabindex="-1" aria-label="Show every skill" hidden>{ARROW}</button></div>
 {self._notes(name, help_text)}</div>"""
 
@@ -85,12 +91,27 @@ autocomplete="off" spellcheck="false" placeholder="Choose a skill"{self._state(n
 </div>"""
 
     def choice(
-        self, name: str, value: str, body: str, more: str = "", *, needs_key: bool = True
+        self,
+        name: str,
+        value: str,
+        body: str,
+        more: str = "",
+        *,
+        needs_key: bool = True,
+        marks: str = "",
+        note: str = "",
     ) -> str:
-        """One of several, with what belongs to it. That shows only while it is chosen."""
+        """One of several, with what belongs to it. That shows only while it is chosen.
+
+        `marks` are more attributes for the script. A `note` is always in view, below the choice.
+        """
         checked = " checked" if first(self.values, name) == value else ""
-        checked += "" if needs_key else " data-no-key"
+        checked += ("" if needs_key else " data-no-key") + marks
         inside = f'<div class="more">{more}</div>' if more else ""
+        if note:
+            note_id = f"{name}-{escape(value)}-note"
+            checked += f' aria-describedby="{note_id}"'
+            inside = f'<div class="note" id="{note_id}">{icon(WARNING)}{note}</div>{inside}'
         return f"""<div class="choice"><label class="pick"><input type="radio" name="{name}"
 value="{escape(value)}"{checked}><span>{body}</span></label>{inside}</div>"""
 
@@ -161,18 +182,42 @@ better, and what it cost.</p>{_skills(fields, offer)}
 
 def _skills(fields: _Fields, offer: Offer) -> str:
     options = "".join(
-        f'<option value="{escape(skill.label)}" data-about="{escape(skill.about)}">'
+        f'<option value="{escape(skill.label)}" data-about="{escape(skill.about)}" '
+        f'data-fits="{words_of(skill.kinds)}">'
         for skill in offer.skills
     )
     count = len(offer.skills)
     found = f"Type to search the {count} skills on this computer, or paste a folder."
     help_text = found if count else "Paste the folder that holds its SKILL.md."
+    task = next((it for it in offer.tasks if it.id == first(fields.values, "task")), None)
+    choose = _choose(task.kind) if task else CHOOSE
     return f"""<div class="lanes"><div class="lane">
-{fields.skill("skill_a", "First skill", help_text)}</div>
-<div class="lane">{fields.skill("skill_b", "Second skill")}</div>
+{fields.skill("skill_a", "First skill", help_text, choose)}</div>
+<div class="lane">{fields.skill("skill_b", "Second skill", choose=choose)}</div>
 <div class="lane none"><p class="name">No skill</p><p>The same model on its own. It is always
 there, to show if a skill helps at all.</p></div></div>
-<datalist id="installed">{options}</datalist>"""
+<datalist id="installed">{options}</datalist>
+<template id="misfit-sign">{icon(WARNING)}</template>"""
+
+
+def _choose(kind: Kind) -> str:
+    return f"Choose a {_kind_name(kind)} skill"
+
+
+def _kind_name(kind: Kind) -> str:
+    """Such as "code review", to put in a sentence."""
+    return KINDS[kind][0].lower()
+
+
+def _task_marks(task: OfferedTask) -> str:
+    """What the script needs to say which skills fit this task, and which do not seem to."""
+    name = _kind_name(task.kind)
+    misfit = f"By its name and description, this does not look like a {name} skill."
+    return (
+        f' data-kind="{task.kind}" data-choose="{_choose(task.kind)}"'
+        f' data-fitting="look like {name} skills" data-fitting-one="looks like a {name} skill"'
+        f' data-misfit="{misfit}"'
+    )
 
 
 def _next_step(fields: _Fields) -> str:
@@ -193,7 +238,14 @@ def _tasks(fields: _Fields, offer: Offer) -> str:
     groups = ""
     for kind, (heading, about) in KINDS.items():
         choices = "".join(
-            fields.choice("task", task.id, text(task.title), _about_task(fields, task))
+            fields.choice(
+                "task",
+                task.id,
+                text(task.title),
+                _about_task(fields, task),
+                marks=_task_marks(task),
+                note=_too_easy(task),
+            )
             for task in offer.tasks
             if task.kind is kind
         )
@@ -215,10 +267,36 @@ def _about_task(fields: _Fields, task: OfferedTask) -> str:
     return _rounds(task) + _parts(fields, task) + alone
 
 
+def _too_easy(task: OfferedTask) -> str:
+    """Said before the task is chosen: finding it out again would cost money."""
+    said = "".join(f"<p>{_easy_words(task.kind, it)}</p>" for it in task.too_easy)
+    return f"<div>{said}</div>" if said else ""
+
+
+def _easy_words(kind: Kind, baseline: Baseline) -> str:
+    done, counted, most = DONE.get(kind, "found"), COUNTED.get(kind, "bugs"), baseline.most
+    found = round(baseline.found, 1)
+    if baseline.found >= most:
+        how_many = f"all {most} {counted}"
+    elif found >= most:
+        how_many = f"nearly all {most} {counted} on average"
+    else:
+        how_many = f"{found:g} of the {most} {counted} on average"
+    if kind is not Kind.BUGS:
+        tries = "first round"
+    else:
+        tries = "one review" if baseline.tries == 1 else f"{baseline.tries} reviews"
+    where = f"{tries} by the makers of openskillsbench" if baseline.is_ours else f"your {tries}"
+    model = text(baseline.model)
+    return f"<b>Too easy for {model}:</b> without a skill, it {done} {how_many}, in {where}."
+
+
 def _rounds(task: OfferedTask) -> str:
     """Say what to do first. After that round, offer to compare skills on what it found."""
     if task.measured:
         return "".join(_second_round(task, it) for it in task.measured)
+    if task.too_easy:
+        return ""  # Its note says what the first round found.
     return f"""<p>Nobody knows yet which {PARTS[task.kind].lower()} your model gets wrong. The first
 round finds out, without a skill. Then you compare skills on only those.</p>"""
 

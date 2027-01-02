@@ -54,6 +54,14 @@ text-overflow:ellipsis}
 height:11px;border:solid var(--signal);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .picks [role=status]{padding:9px 18px;border-top:1px solid var(--line);font-size:14px}
 .picks [role=listbox]:empty{display:none}
+.picks .head{padding:10px 12px 4px;color:var(--muted);font-size:13px;font-weight:600}
+.picks [role=group]+[role=group]{margin-top:6px;padding-top:2px;border-top:1px solid var(--line)}
+/* A skill that does not seem to fit the task, and a task that a model finds too easy. */
+:is(.misfit,.choice>.note){display:flex;gap:8px;max-width:62ch;font-size:14px;line-height:1.45}
+.misfit:not(:empty){margin-top:8px}
+:is(.misfit,.note) .icon{margin-top:2px;color:var(--open)}
+.choice>.note{margin:-6px 14px 0 44px;padding-bottom:12px;color:var(--muted)}
+.note b{color:var(--ink);font-weight:600}.note p+p{margin-top:4px}
 .picks [role=listbox]:empty+[role=status]{border:0;padding-block:16px;font-size:16px}
 
 .lead+.lanes{margin-top:44px}

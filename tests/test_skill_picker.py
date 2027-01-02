@@ -12,6 +12,7 @@ from openskillsbench.app.form_page import form_page
 from openskillsbench.app.layout import Frame
 from openskillsbench.app.library import InstalledSkill, Measured
 from openskillsbench.docker import pack
+from openskillsbench.tasks import Kind
 
 FIELD, OTHER = "#skill_a", "#skill_b"
 NAMES = (
@@ -27,6 +28,8 @@ ABOUT = {
     "review-agent (Codex)": "Reviews a change.",
 }
 WRONG = Measured("bug-reports", "flash", ("old-price", "month-totals"))
+REVIEWERS = ("code-review (ecc plugin)", "review-agent (Codex)", "security-review (ecc plugin)")
+TO_REFUNDS = ["click", '[value="refunds"]']
 USES = {
     "browse": [["click", FIELD], ["click", "review-agent"], ["click", FIELD]],
     "search": [["click", FIELD], ["type", "review"], ["type", " ecc"], ["press", "Enter"]],
@@ -70,6 +73,9 @@ USES = {
         ["click", ".choice:has(>.pick :checked) .tick"],
     ],
     "local": [["click", '[value="local"]'], ["click", "#local_name"], ["type", "qwen"]],
+    "fit": [["click", "h1"], TO_REFUNDS, ["click", FIELD], ["type", "re"]],
+    "fitting": [TO_REFUNDS, ["click", OTHER], ["click", "review-agent"], ["click", "h1"]],
+    "folder fits": [TO_REFUNDS, ["click", OTHER], ["type", "~/mine"], ["press", "Enter"]],
 }
 Seen = dict[str, list[dict[str, Any]]]
 GROUNDS = {"light": [0xF8, 0xF7, 0xF4], "dark": [0x03, 0x01, 0x01]}
@@ -90,10 +96,16 @@ def contrast(one: list[int], other: list[int]) -> float:
 
 
 def page(skills: tuple[str, ...]) -> str:
-    known = [InstalledSkill(it, Path("/skills") / it, ABOUT.get(it, "")) for it in skills]
+    known = [
+        InstalledSkill(it, Path("/skills") / it, ABOUT.get(it, ""), _kinds(it)) for it in skills
+    ]
     offer = form.make_offer(known, [DEEPSEEK], [WRONG])
     values = {**form.first_values(offer), "skill_b": ["careful (Claude Code)"]}
     return form_page(Frame("/", "abc"), offer, values, lambda model: "")
+
+
+def _kinds(name: str) -> frozenset[Kind]:
+    return frozenset({Kind.BUGS} if name in REVIEWERS else ())
 
 
 @pytest.fixture(scope="module")
@@ -281,6 +293,43 @@ def test_the_button_stays_in_reach_while_the_settings_are_open(seen: Seen) -> No
     assert all(moment["canGoOn"] for moment in seen["folds"])
 
 
+@pytest.mark.docker
+def test_the_skills_that_fit_the_task_come_first_and_the_field_asks_for_one(seen: Seen) -> None:
+    before, chosen, opened, typed = seen["fit"]
+    design = "By its name and description, this does not look like a design skill."
+    assert before["placeholders"] == ["Choose a design skill"] * 2
+    assert before["heads"] == []
+    # The skill in the second field seems to fit neither task. It says so, with a sign.
+    assert before["misfits"][1] == {"said": design, "sign": True, "isDescribed": True}
+    assert before["misfits"][0]["said"] == ""
+
+    assert chosen["placeholders"] == ["Choose a code review skill"] * 2
+    assert chosen["misfits"][1]["said"] == design.replace("a design", "a code review")
+    assert opened["heads"] == [
+        ["3 look like code review skills", 3],
+        [f"{len(NAMES) - 3} others", len(NAMES) - 3],
+    ]
+    assert opened["options"][:4] == [
+        "code-review ecc plugin",
+        "review-agent Codex",
+        "security-review ecc plugin",
+        "<i>slanted</i> Codex",
+    ]
+    # What was typed still ranks the skills within each group.
+    assert typed["heads"] == [["3 look like code review skills", 3], ["1 other", 1]]
+    assert typed["on"] == "review-agent Codex"
+
+
+@pytest.mark.docker
+def test_a_skill_that_fits_or_a_folder_gets_no_hint_and_nothing_is_blocked(seen: Seen) -> None:
+    *_, left = seen["fitting"]
+    assert left["b"] == "review-agent (Codex)"
+    assert left["misfits"][1] == {"said": "", "sign": False, "isDescribed": True}
+    folder = seen["folder fits"][-1]
+    assert (folder["b"], folder["misfits"][1]["said"]) == ("~/mine", "")
+    assert folder["sent"] == 0
+
+
 def test_what_the_panel_says_needs_the_script_and_is_hidden_without_it() -> None:
     assert '<dl class="facts" hidden>' in page(NAMES)
 
@@ -288,5 +337,5 @@ def test_what_the_panel_says_needs_the_script_and_is_hidden_without_it() -> None
 def test_the_fields_still_suggest_skills_without_the_script() -> None:
     shown = page(NAMES)
     assert shown.count('list="installed"') == 2
-    assert '<option value="review-agent (Codex)" data-about="Reviews a change.">' in shown
+    assert '<option value="review-agent (Codex)" data-about="Reviews a change."' in shown
     assert "<i>slanted" not in shown

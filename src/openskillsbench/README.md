@@ -65,12 +65,13 @@ In `app/`:
 | `server.py` | The addresses of the app |
 | `session.py` | What the app knows while it is open: the typed keys, the checked comparison and the one that runs |
 | `comparison.py`, `ranking.py` | Run a comparison, or the ranking of designs, in the background |
-| `library.py` | Finds the installed skills, the past runs, and what a model got wrong without a skill |
-| `form.py` | Turns the form into settings, and settings into the form |
+| `library.py` | Finds the installed skills, the past runs, and what a model got wrong or nearly all right without a skill |
+| `fit.py` | Guesses from its words which kinds of task a skill is made for |
+| `form.py` | Turns the form into settings, and settings into the form. Knows which tasks are too easy for DeepSeek Flash |
 | `form_page.py`, `ready_page.py`, `run_pages.py` | The pages: the form, the cost, and the runs |
 | `lanes.py` | Shows how many tries each setup has, and how many are done |
 | `layout.py`, `style.py` | What the pages share, and what the app adds to the look |
-| `skill_picker.js` | Turns the two skill fields into dropdowns that you can search |
+| `skill_picker.js` | Turns the two skill fields into dropdowns that you can search, with the skills that fit the task first, and says when a chosen one does not seem to fit |
 | `summary.js` | Says beside the form what is chosen so far |
 | `setup_form.js` | Says in the heading of each folded part of the form what is in it, and ticks several parts at once |
 
