@@ -18,8 +18,8 @@ The app opens in your browser. Choose two skills, keep "Free stand-in", and pres
 
 ## Use the app
 
-1. **Skills.** Open the list or type to search it. It holds the skills that are installed for Claude Code, the Claude app, Codex and other agents on this computer, each with the start of its description. If you add a skill while the app is open, reload the page. You can also paste a folder.
-2. **Task.** Choose one, and for a design task the briefs. [The tasks](#check-first-that-the-task-is-not-too-easy) are listed below.
+1. **Skills.** Both fields start empty, also when the app fills in the rest from your last run. Open the list or type to search it. It holds the skills that are installed for Claude Code, the Claude app, Codex and other agents on this computer, each with the start of its description. Once a task is chosen, the skills whose name or description fits it come first. If a skill you choose does not seem to fit, a note says so below it. That is only a guess from its words, and you can still compare it. If you add a skill while the app is open, reload the page. You can also paste a folder.
+2. **Task.** Choose one, and for a design task the briefs. A task that a model found too easy says so, with what it found without a skill. That comes from your runs, or from ours for DeepSeek Flash. [The tasks](#check-first-that-the-task-is-not-too-easy) are listed below.
 3. **Model.** DeepSeek is filled in. For another provider, choose "Another model" and copy its address and prices from its documents. It must offer Anthropic's Messages API. For a model of your own, choose "A model on this computer" and see [Use a model on your own computer](#use-a-model-on-your-own-computer).
 4. **Limits.** Nothing starts yet. The next page shows a guess of the cost, and you press "Start" there.
 

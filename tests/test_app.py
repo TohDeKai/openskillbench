@@ -325,6 +325,28 @@ def test_a_run_from_an_earlier_day_goes_on_from_the_list(
     assert [folder.name for folder in root.iterdir()] == [run.name]
 
 
+def test_a_new_form_starts_from_the_last_run_but_asks_for_both_skills_again(
+    root: Path, home: Path, box: FakeSandbox
+) -> None:
+    with opened(root, home) as app:
+        assert (app.get().value("skill_a"), app.get().value("skill_b")) == ("", "")
+        start(app, **FREE)
+        app.wait_for("done")
+        # Back on the form in the same visit, what was typed is still there.
+        assert app.get().value("skill_a") == "careful (Claude Code)"
+    (run,) = root.iterdir()
+
+    with opened(root, home) as app:
+        fresh = app.get()
+        asked = app.get(f"?from={run.name}")
+
+    assert (fresh.value("skill_a"), fresh.value("skill_b")) == ("", "")
+    assert re.search(r'name="task"\s+value="refunds" checked', fresh.text)
+    assert re.search(r'name="model"\s+value="stand-in" checked', fresh.text)
+    assert 'placeholder="Choose a code review skill"' in fresh.text
+    assert asked.value("skill_b") == "quick (Claude Code)"
+
+
 def test_the_list_begins_with_what_still_needs_someone(
     root: Path, home: Path, box: FakeSandbox
 ) -> None:

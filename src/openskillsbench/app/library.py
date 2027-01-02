@@ -11,6 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from openskillsbench import runs
+from openskillsbench.app.fit import kinds_of
 from openskillsbench.designs.choices import load_choices
 from openskillsbench.model import UserError
 from openskillsbench.skills import description_of
@@ -35,6 +36,8 @@ class InstalledSkill:
     label: str
     folder: Path
     about: str = ""
+    # The kinds of task that its name or description seems to be about.
+    kinds: frozenset[Kind] = frozenset()
 
 
 def installed_skills(home: Path) -> tuple[InstalledSkill, ...]:
@@ -50,14 +53,13 @@ def installed_skills(home: Path) -> tuple[InstalledSkill, ...]:
             name = plugin if file.parent == folder else file.parent.name
             if file.is_file():
                 found.setdefault(f"{name} ({plugin} plugin)", file.parent)
-    return tuple(
-        InstalledSkill(label, found[label], _about(found[label]))
-        for label in sorted(found, key=str.lower)
-    )
+    return tuple(_skill(label, found[label]) for label in sorted(found, key=str.lower))
 
 
-def _about(folder: Path) -> str:
-    return textwrap.shorten(description_of(folder), MAX_ABOUT, placeholder="…")
+def _skill(label: str, folder: Path) -> InstalledSkill:
+    description, name = description_of(folder), label.rpartition(" (")[0]
+    about = textwrap.shorten(description, MAX_ABOUT, placeholder="…")
+    return InstalledSkill(label, folder, about, kinds_of(name, description))
 
 
 def _plugins(home: Path) -> Iterator[tuple[Path, str]]:
@@ -215,3 +217,52 @@ def _wrong(folder: Path) -> tuple[str, ...]:
         return tuple(name for name in solved if solved[name] < tries[name])
     except (OSError, ValueError, KeyError, TypeError, StopIteration):
         return ()  # It was never opened, or it is a review, which has no parts to choose.
+
+
+@dataclass(frozen=True, slots=True)
+class Baseline:
+    """How much of a whole task a model got right without a skill."""
+
+    task: str
+    model: str
+    # Bugs found on average in a review, or parts that it got right every time it tried them.
+    found: float
+    most: int
+    tries: int
+    # Measured by the makers of openskillsbench, and not in a run on this computer.
+    is_ours: bool = False
+
+    @property
+    def is_too_easy(self) -> bool:
+        """Less than one is left for a skill to find."""
+        return self.most - self.found < 1
+
+
+def baselines(past: Iterable[PastRun]) -> tuple[Baseline, ...]:
+    """The newest such result for each task and model. An older one may be from another task."""
+    found: dict[tuple[str, str], Baseline] = {}
+    for it in past:
+        run = it.run
+        if run is None or run.stand_in or run.settings.problems or it.standing is Standing.CHANGED:
+            continue
+        task, model = run.settings.task, run.settings.model.name
+        if (task, model) not in found and (baseline := _baseline(it.folder, task, model)):
+            found[task, model] = baseline
+    return tuple(found.values())
+
+
+def _baseline(folder: Path, task: str, model: str) -> Baseline | None:
+    """From the saved results. A review counts bugs. Other tasks count the parts they got right."""
+    try:
+        results = json.loads((folder / "results.json").read_bytes())
+        alone = next(it for it in results["setups"] if it["id"] == "none")
+        if "bugs_per_review" in alone:
+            reviews, most = int(alone["reviews"]), len(alone["runs_that_found"])
+            return Baseline(task, model, float(alone["bugs_per_review"]), most, reviews)
+        tries = Counter(it["problem"] for it in results["reviews"] if it["setup"] == "none")
+        solved = alone["times_solved"]
+        right = [name for name in solved if 0 < tries[name] <= solved[name]]
+        total = sum(tries.values())
+        return Baseline(task, model, len(right), len(solved), total) if total else None
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return None  # It was never opened, or it is a design, which only you can judge.

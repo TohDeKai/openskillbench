@@ -10,13 +10,16 @@ from openskillsbench import runs
 from openskillsbench.app import library
 from openskillsbench.app.library import (
     MAX_ABOUT,
+    Baseline,
     Measured,
     Standing,
+    baselines,
     installed_skills,
     measured,
     past_runs,
 )
 from openskillsbench.designs.choices import Choices, save_choices
+from openskillsbench.tasks import Kind
 
 
 @pytest.fixture(autouse=True)
@@ -107,6 +110,25 @@ def test_a_skill_comes_with_the_start_of_its_description(tmp_path: Path) -> None
         "number": "",
         "strange": "",
         "binary": "",
+    }
+
+
+def test_a_skill_says_which_kinds_of_task_it_seems_made_for(tmp_path: Path) -> None:
+    skills = tmp_path / ".claude/skills"
+    for name, about in {
+        "frontend-design": "Bold pages.",
+        "careful": "Reviews the code of a pull request, and finds bugs in it. " * 4,
+        "caveman": "Talks like a caveman.",
+    }.items():
+        (add_skill(skills / name) / "SKILL.md").write_text(f"---\ndescription: {about}\n---\n")
+
+    kinds = {skill.folder.name: skill.kinds for skill in installed_skills(tmp_path)}
+
+    # The whole description counts, not only the start that is shown.
+    assert kinds == {
+        "frontend-design": {Kind.DESIGNS},
+        "careful": {Kind.BUGS, Kind.FIXES},
+        "caveman": frozenset(),
     }
 
 
@@ -229,3 +251,91 @@ def test_a_comparison_on_chosen_problems_is_no_first_round(tmp_path: Path) -> No
     file.write_text(json.dumps(about))
 
     assert measured(past_runs(tmp_path / "runs")) == ()
+
+
+def review(tmp_path: Path, found: list[int], *, task: str = "shop", stand_in: bool = False) -> Path:
+    """A review without a skill, which found so many of the 6 bugs each time."""
+    order = make_order(tmp_path)
+    run = start(tmp_path, replace(order, stand_in=stand_in))
+    bugs = {f"bug-{number}": 0 for number in range(6)}
+    alone = {
+        "id": "none",
+        "reviews": len(found),
+        "bugs_per_review": sum(found) / len(found) if found else None,
+        "runs_that_found": bugs,
+    }
+    results = {"setups": [alone, {"id": "a"}], "reviews": []}
+    (run.folder / "results.json").write_text(json.dumps(results))
+    if task != "shop":
+        about = json.loads((run.folder / "run.json").read_text())
+        about["settings"]["task"] = task
+        (run.folder / "run.json").write_text(json.dumps(about))
+    return run.folder
+
+
+def test_what_a_model_finds_without_a_skill_comes_from_its_newest_review(tmp_path: Path) -> None:
+    review(tmp_path, [2, 3])
+    review(tmp_path, [6, 5, 6, 6, 6])
+    review(tmp_path, [1], stand_in=True)
+    review(tmp_path, [], task="other")
+
+    model = make_order(tmp_path).settings.model.name
+    (found,) = baselines(past_runs(tmp_path / "runs"))
+    assert found == Baseline("shop", model, 5.8, 6, 5)
+    assert found.is_too_easy
+
+
+def test_a_task_is_too_easy_only_if_less_than_one_is_left_to_find() -> None:
+    assert Baseline("pauses", "flash", 17.4, 18, 5).is_too_easy
+    assert not Baseline("refunds", "flash", 5.0, 6, 5).is_too_easy
+    assert not Baseline("refunds", "flash", 3.2, 6, 5).is_too_easy
+
+
+def test_a_first_round_counts_only_the_parts_that_were_right_every_time(tmp_path: Path) -> None:
+    measure(tmp_path, {"always": 2, "sometimes": 1})
+    model = make_order(tmp_path).settings.model.name
+    # The part that was never tried is not right either.
+    assert baselines(past_runs(tmp_path / "runs")) == (Baseline("hard-problems", model, 1, 3, 4),)
+
+    measure(tmp_path, {"always": 2, "also": 2})
+    (newest,) = baselines(past_runs(tmp_path / "runs"))
+    assert (newest.found, newest.most) == (2, 3)
+    assert not newest.is_too_easy
+
+
+def test_a_round_that_got_every_part_right_is_too_easy(tmp_path: Path) -> None:
+    measure(tmp_path, {"always": 2, "also": 2})
+    (file,) = (tmp_path / "runs").glob("*/results.json")
+    results = json.loads(file.read_text())
+    results["setups"][0]["times_solved"].pop("untried")
+    file.write_text(json.dumps(results))
+
+    (found,) = baselines(past_runs(tmp_path / "runs"))
+    assert (found.found, found.most, found.tries) == (2, 2, 4)
+    assert found.is_too_easy
+
+
+@pytest.mark.parametrize("results", [None, "{", '{"setups": []}', '{"setups": [{"id": "none"}]}'])
+def test_results_that_cannot_be_read_say_nothing_about_the_model(
+    tmp_path: Path, results: str | None
+) -> None:
+    folder = review(tmp_path, [6])
+    file = folder / "results.json"
+    file.unlink() if results is None else file.write_text(results)
+
+    assert baselines(past_runs(tmp_path / "runs")) == ()
+
+
+def test_a_comparison_on_chosen_parts_or_of_a_changed_task_says_nothing_about_all_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    measure(tmp_path, {"always": 2})
+    (file,) = (tmp_path / "runs").glob("*/run.json")
+    about = json.loads(file.read_text())
+    about["settings"]["problems"] = ["always"]
+    file.write_text(json.dumps(about))
+    assert baselines(past_runs(tmp_path / "runs")) == ()
+
+    review(tmp_path, [6])
+    monkeypatch.setattr(library, "is_changed", lambda run: True)
+    assert baselines(past_runs(tmp_path / "runs")) == ()

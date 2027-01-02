@@ -17,6 +17,7 @@ from openskillsbench.app.form import FormError, Offer, Values, Wanted
 from openskillsbench.app.library import (
     PastRun,
     Standing,
+    baselines,
     installed_skills,
     measured,
     past_runs,
@@ -68,7 +69,8 @@ class Session:
 
     def offer(self, past: tuple[PastRun, ...]) -> Offer:
         used = (it.run.settings.model for it in past if it.run and not it.run.stand_in)
-        return form.make_offer(installed_skills(self.home), used, measured(past))
+        skills = installed_skills(self.home)
+        return form.make_offer(skills, used, measured(past), baselines(past))
 
     def key_source(self, model: Model) -> str:
         """Where the key of this model comes from, in words for the page."""
@@ -81,7 +83,11 @@ class Session:
         return "Needs your API key"
 
     def values_for(self, offer: Offer, past: tuple[PastRun, ...], run_id: str) -> Values:
-        """What the form shows first: the run asked for, what was typed last, or the last run."""
+        """What the form shows first: the run asked for, what was typed last, or the last run.
+
+        The last run lends its model and limits. Its skills are chosen again, or the same two
+        would be compared again by mistake.
+        """
         if not run_id and self.values:
             return self.values
         known = (it.run for it in past if it.run and run_id in ("", it.id))
@@ -89,7 +95,8 @@ class Session:
         if run is None:
             return form.first_values(offer)
         only = self.current.plan.only if self.current and self.current.run == run else None
-        return form.fill(run.settings, offer, made_up=run.stand_in, only=only)
+        filled = form.fill(run.settings, offer, made_up=run.stand_in, only=only)
+        return filled if run_id else form.without_skills(filled)
 
     def check(self, values: Values) -> Ready:
         """Check everything that can be known before it starts, and keep it ready to start."""
